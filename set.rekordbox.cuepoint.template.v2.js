@@ -468,7 +468,7 @@ function validateReservedPositions() {
   if (conflicts.length > 0) {
     _helpers.Log("\n" + "################################################################################");
     _helpers.Log("🔴 CONFIGURATION ERROR: RESERVED POSITION CONFLICTS");
-    _helpers.Log("################################################################################");
+    _helpers.Log("################################################################################\n");
     _helpers.Log("The following cue types have conflicting reserved positions:");
     _helpers.Log("(Two or more cue types assigned to the same position)\n");
 
@@ -476,9 +476,19 @@ function validateReservedPositions() {
       _helpers.Log("  ❌ " + conflicts[i]);
     }
 
-    _helpers.Log("\nFIX: Update CONFIG to assign unique positions to each cue type.");
-    _helpers.Log("Example valid positions: [0], [1], [2], [3], [4], [5], [6], [7] for hot cues");
-    _helpers.Log("                         [8], [9], [10], ... for memory cues");
+    // Enhanced guidance
+    _helpers.Log("\n--- SUGGESTED FIX ---\n");
+    _helpers.Log("Each cue type must have a UNIQUE reservedPosition.\n");
+    _helpers.Log("Valid position ranges:\n");
+    _helpers.Log("  Hot Cues:     [0-7]   (8 slots)");
+    _helpers.Log("  Memory Cues:  [8-15]  (8 slots)\n");
+    _helpers.Log("Example valid configuration:\n");
+    _helpers.Log("  CONFIG.positions.MIX_IN  = 0");
+    _helpers.Log("  CONFIG.positions.DROP1   = 2");
+    _helpers.Log("  CONFIG.positions.DROP2   = 6");
+    _helpers.Log("  CONFIG.positions.HOT_EMRG = 7");
+    _helpers.Log("  CONFIG.positions.EMRG    = 8\n");
+    _helpers.Log("After fixing CONFIG.positions and cueTypes / mixMarkers, run the script again.");
     _helpers.Log("################################################################################\n");
 
     return false;
@@ -1590,6 +1600,48 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
   // ========== PHASE 1: LEGACY MEMORY FORMAT MIGRATION ==========
   _helpers.Log("\n--- PHASE 1: LEGACY MEMORY FORMAT MIGRATION ---");
   
+  // Validate for duplicate cue names
+  var seenNames = {};
+  var duplicates = [];
+  var cueIndexMap = {};
+
+  for (var i = 0; i < track.cuepoints.length; i++) {
+    var cue = track.cuepoints[i];
+    if (cue && cue.name) {
+      var normalizedName = normalize(cue.name);
+
+      if (!cueIndexMap[normalizedName]) {
+        cueIndexMap[normalizedName] = [];
+      }
+      cueIndexMap[normalizedName].push(i);
+
+      if (seenNames[normalizedName]) {
+        if (duplicates.indexOf(normalizedName) === -1) {
+          duplicates.push(normalizedName);
+        }
+      } else {
+        seenNames[normalizedName] = true;
+      }
+    }
+  }
+
+  // Report duplicates with positions for user debugging
+  if (duplicates.length > 0) {
+    _helpers.Log("\n WARNING: Duplicate cue names detected:");
+    for (var i = 0; i < duplicates.length; i++) {
+      var dupName = duplicates[i];
+      var positions = cueIndexMap[dupName];
+      var posStr = "";
+      for (var j = 0; j < positions.length; j++) {
+        posStr += "[" + positions[j] + "]";
+        if (j < positions.length - 1) posStr += ", ";
+      }
+      _helpers.Log("  - \"" + dupName + "\" appears at positions: " + posStr);
+    }
+    _helpers.Log("  Recommendation: Rename cues to have unique names before processing.\n");
+  }
+
+
   if (CONFIG.legacyMemoryFormat) {
     _helpers.Log("Legacy format migration enabled");
     for (var i = 0; i < cues.length; i++) {
@@ -1852,24 +1904,37 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
   
   if (mixInCue !== null && CONFIG.mixMarkers.IN.enabled) {
     var mixInConfig = CONFIG.mixMarkers.IN;
-    if (!isMemoryCue(mixInCue) || !mixInConfig.isMemory) {
-      var mixInColorMap = mapToRekordboxColor(mixInConfig.color, mixInConfig.isMemory);
-      if (mixInCue.color !== mixInColorMap.rekordboxColor) {
-        mixInCue.color = mixInColorMap.rekordboxColor;
-        changes.push(mixInConfig.name + ": color -> " + mixInColorMap.rekordboxColor);
-      }
+    
+    // Handle type mismatch: convert to correct type if needed
+    if (!isMemoryCue(mixInCue) && mixInConfig.isMemory) {
+      setMemoryCue(mixInCue);
+    } else if (isMemoryCue(mixInCue) && !mixInConfig.isMemory) {
+      clearMemoryCue(mixInCue);
     }
+    
+    // ALWAYS apply the configured color
+    var mixInColorMap = mapToRekordboxColor(mixInConfig.color, mixInConfig.isMemory);
+    mixInCue.color = mixInColorMap.rekordboxColor;
+    
+    _helpers.Log("  ✅ MIX IN  updated: \"" + mixInCue.name + "\" → " + mixInCue.color);
   }
+
+  // Apply same fix for MIX OUT:
   if (mixOutCue !== null && CONFIG.mixMarkers.OUT.enabled) {
     var mixOutConfig = CONFIG.mixMarkers.OUT;
-    if (!isMemoryCue(mixOutCue) || !mixOutConfig.isMemory) {
-      var mixOutColorMap = mapToRekordboxColor(mixOutConfig.color, mixOutConfig.isMemory);
-      if (mixOutCue.color !== mixOutColorMap.rekordboxColor) {
-        mixOutCue.color = mixOutColorMap.rekordboxColor;
-        changes.push(mixOutConfig.name + ": color -> " + mixOutColorMap.rekordboxColor);
-      }
+    
+    if (!isMemoryCue(mixOutCue) && mixOutConfig.isMemory) {
+      setMemoryCue(mixOutCue);
+    } else if (isMemoryCue(mixOutCue) && !mixOutConfig.isMemory) {
+      clearMemoryCue(mixOutCue);
     }
+    
+    var mixOutColorMap = mapToRekordboxColor(mixOutConfig.color, mixOutConfig.isMemory);
+    mixOutCue.color = mixOutColorMap.rekordboxColor;
+    
+    _helpers.Log("  ✅ MIX OUT  updated: \"" + mixOutCue.name + "\" → " + mixOutCue.color);
   }
+
   
   var hotCues = [];
   var memoryCues = [];
