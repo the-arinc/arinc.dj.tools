@@ -20,8 +20,27 @@
             }
         },
         {
-            "id": "set.updatecuepointtemplatev2.4",
+            "id": "set.rekordbox.cuepoint.template",
             "name": "Lexicon cuepoint template to rekordbox conversion",
+            "description": "Comprehensive cuepoint processor: detects blank drops, normalizes D1/D2/BRKD/END/INTRO cues, handles loops, sorts to template positions, and sets custom tags.",
+            "config": {
+                "permissions": {
+                    "track": {
+                        "read": ["selected"],
+                        "modify": ["selected"],
+                        "modifyFields": ["cuepoints", "tags"]
+                    },
+                    "customTag": {
+                        "read": ["all"],
+                        "modify": ["all"]
+                    }
+                },
+                "allowParallel": false
+            }
+        },
+        {
+            "id": "set.rekordbox.cuepoint.template.v2",
+            "name": "*** QA *** Lexicon cuepoint template to rekordbox conversion",
             "description": "Comprehensive cuepoint processor: detects blank drops, normalizes D1/D2/BRKD/END/INTRO cues, handles loops, sorts to template positions, and sets custom tags.",
             "config": {
                 "permissions": {
