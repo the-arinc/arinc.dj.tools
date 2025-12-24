@@ -1079,11 +1079,14 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
       _helpers.Log("\nTemplate Status: ERROR (too many missing cues)");
       setTrackCustomTag(track, "LXC Cue Error");
     }
-  }
+    }
   
-  tracksUpdated++;
-}
-}
+  if (!hadError) {
+    tracksUpdated++;
+  }
+}  // Close if (!skipTrack)
+}  // Close for loop
+
 
 
 _helpers.Log("\n\n" + headerSep);
