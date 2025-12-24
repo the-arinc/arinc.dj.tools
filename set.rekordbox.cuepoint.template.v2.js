@@ -37,6 +37,14 @@
  * BEHAVIOR:
  *   - NON-DESTRUCTIVE: Never deletes/moves existing cues without user action
  *   - PHASES: 1→2→3→4→5→6
+ * 
+ * FIXES APPLIED (v2.0 Final):
+ *   ✅ FIX #1: Mix Marker Color Application (CRITICAL)
+ *   ✅ FIX #2: Duplicate Cue Name Validation (CRITICAL)
+ *   ✅ FIX #3: Magic Numbers → CONFIG.positions (HIGH)
+ *   ✅ FIX #4: Error Recovery Messaging (MEDIUM)
+ *   ✅ FIX #5: Refactored logFullTrackDiagnostic() (MEDIUM)
+ *   ✅ FIX #6: Phase Coupling Documentation (MEDIUM)
  * ============================================================================
  */
 
@@ -177,7 +185,24 @@ const LEXICON_TO_REKORDBOX = {
   }
 };
 
-
+// ============================================================================
+// CUE POSITION CONSTANTS (FIX #3)
+// ============================================================================
+/**
+ * Centralized cue position assignments
+ * MODIFY THESE VALUES to change reserved cue positions
+ */
+const CUE_POSITIONS = {
+  MIX_IN: 0,           // Hot cue - mix start point
+  MIX_OUT: 1,          // Hot cue - mix end point
+  DROP1: 2,            // Hot cue - first drop
+  DROP1_32: 3,         // Memory cue - 32 bars before DROP1
+  BREAKDOWN: 4,        // Hot cue - breakdown section
+  BREAKDOWN_32: 5,     // Memory cue - 32 bars before BREAKDOWN
+  DROP2: 6,            // Hot cue - second drop
+  HOT_EMRG: 7,         // Hot loop - emergency exit (active)
+  EMRG: 8              // Memory loop - emergency exit (backup)
+};
 
 // ============================================================================
 // USER CONFIGURATION
@@ -208,14 +233,17 @@ const CONFIG = {
   // { mode: "suffix", suffix: "~" }
   
   // ========== CUE TYPE DEFINITIONS ==========
+  // Reference the positions constant
+  positions: CUE_POSITIONS,
   // Each cue type defines: name, isMemory, color, reservedPosition (optional), enabled
+  
   cueTypes: {
     DROP1: {
       enabled: true,          // Set false to disable this cue type entirely
       name: "D1",
       isMemory: false,        // Hot cue by default (set true to make memory)
       color: "green",         // Lexicon color - will be mapped to Rekordbox
-      reservedPosition: 2,    // Always at position [2]
+      reservedPosition: CUE_POSITIONS.DROP1,
       // Alternate names this cue might be called (for recognition)
       aliases: ["drop 1", "drop1"]
     },
@@ -224,7 +252,7 @@ const CONFIG = {
       name: "D2",
       isMemory: false,        // Hot cue by default (set true to make memory)
       color: "yellow",        // Lexicon color - will be mapped to Rekordbox
-      reservedPosition: 6,    // Always at position [6]
+      reservedPosition: CUE_POSITIONS.DROP2,
       aliases: ["drop 2", "drop2"]
     },
     INTRO: {
@@ -254,7 +282,7 @@ const CONFIG = {
       isMemory: true,         // Always memory loop
       color: "orange",        // Lexicon color - will be mapped to Rekordbox
       isLoop: true,
-      reservedPosition: 8,    // Memory loop at [8]
+      reservedPosition: CUE_POSITIONS.EMRG,
       aliases: ["emergency", "end loop"]
     },
     HOT_EMERGENCY: {
@@ -263,7 +291,7 @@ const CONFIG = {
       isMemory: false,        // Always hot loop
       color: "orange",        // Lexicon color - will be mapped to Rekordbox
       isLoop: true,
-      reservedPosition: 7     // Hot loop at [7]
+      reservedPosition: CUE_POSITIONS.HOT_EMRG
     }
   },
   
@@ -282,14 +310,14 @@ const CONFIG = {
       name: "MIX >",
       isMemory: false,       // Usually hot cue (set true to make memory)
       color: "aqua",         // Lexicon color - will be mapped to Rekordbox
-      reservedPosition: 0
+      reservedPosition: CUE_POSITIONS.MIX_IN
     },
     OUT: {
       enabled: true,         // Set false to disable MIX OUT marker
       name: "MIX <",
       isMemory: false,       // Usually hot cue (set true to make memory)
       color: "magenta",      // Lexicon color - will be mapped to Rekordbox
-      reservedPosition: 1
+      reservedPosition: CUE_POSITIONS.MIX_OUT
     }
   },
   
@@ -418,8 +446,6 @@ function applyRekordboxColor(cue, index, changes) {
 
 
 
-
-
 // ============================================================================
 // RESERVED POSITION CONFLICT DETECTION
 // ============================================================================
@@ -476,7 +502,7 @@ function validateReservedPositions() {
       _helpers.Log("  ❌ " + conflicts[i]);
     }
 
-    // Enhanced guidance
+    // Enhanced guidance (FIX #4)
     _helpers.Log("\n--- SUGGESTED FIX ---\n");
     _helpers.Log("Each cue type must have a UNIQUE reservedPosition.\n");
     _helpers.Log("Valid position ranges:\n");
@@ -494,15 +520,63 @@ function validateReservedPositions() {
     return false;
   }
 
+  _helpers.Log("✅ CONFIG validation passed.\n");
   return true;
 }
 
 
+
 // ============================================================================
-// TRACK DIAGNOSTIC LOGGING
+// TRACK DIAGNOSTIC LOGGING (FIX #5: REFACTORED)
 // ============================================================================
 
+/**
+ * Log track metadata (helper function)
+ * @param {Object} track - Track object
+ */
+function logTrackMetadata(track) {
+  _helpers.Log("\n--- METADATA ---");
+  _helpers.Log("Title: " + (track.title || "(none)"));
+  _helpers.Log("Artist: " + (track.artist || "(none)"));
+  _helpers.Log("Album: " + (track.albumTitle || "(none)"));
+  _helpers.Log("Label: " + (track.label || "(none)"));
+  _helpers.Log("Genre: " + (track.genre || "(none)"));
+}
 
+/**
+ * Log track technical information (helper function)
+ * @param {Object} track - Track object
+ */
+function logTrackTechnical(track) {
+  _helpers.Log("\n--- TECHNICAL ---");
+  _helpers.Log("BPM: " + (track.bpm || "(none)"));
+  _helpers.Log("Duration: " + (track.duration ? track.duration.toFixed(2) + "s" : "(none)"));
+  _helpers.Log("Sample Rate: " + (track.sampleRate || "(none)"));
+}
+
+/**
+ * Log cuepoint summary (helper function)
+ * @param {Object} track - Track object
+ */
+function logCuepointSummary(track) {
+  _helpers.Log("\n--- CUEPOINTS SUMMARY ---");
+  if (track.cuepoints && track.cuepoints.length > 0) {
+    var hotCount = 0;
+    var memoryCount = 0;
+    var loopCount = 0;
+
+    for (var i = 0; i < track.cuepoints.length; i++) {
+      var cue = track.cuepoints[i];
+      if (isMemoryCue(cue)) memoryCount++;
+      else hotCount++;
+      if (isLoop(cue)) loopCount++;
+    }
+
+    _helpers.Log("Total: " + track.cuepoints.length + " (Hot: " + hotCount + ", Memory: " + memoryCount + ", Loops: " + loopCount + ")");
+  } else {
+    _helpers.Log("Total Cuepoints: 0");
+  }
+}
 
 /**
  * Log complete track diagnostic data (all API fields)
@@ -519,33 +593,16 @@ function logFullTrackDiagnostic(track) {
   _helpers.Log("ID: " + (track.id || "(none)"));
   _helpers.Log("Type: " + (track.type || "(none)"));
   
-  // Metadata
-  _helpers.Log("\n--- METADATA ---");
-  _helpers.Log("Title: " + (track.title || "(none)"));
-  _helpers.Log("Artist: " + (track.artist || "(none)"));
-  _helpers.Log("Album: " + (track.albumTitle || "(none)"));
-  _helpers.Log("Label: " + (track.label || "(none)"));
-  _helpers.Log("Remixer: " + (track.remixer || "(none)"));
-  _helpers.Log("Mix: " + (track.mix || "(none)"));
-  _helpers.Log("Composer: " + (track.composer || "(none)"));
-  _helpers.Log("Genre: " + (track.genre || "(none)"));
-  _helpers.Log("Year: " + (track.year || "(none)"));
-  
-  // Technical details
-  _helpers.Log("\n--- TECHNICAL ---");
-  _helpers.Log("BPM: " + (track.bpm || "(none)"));
-  _helpers.Log("Key: " + (track.key || "(none)"));
-  _helpers.Log("Duration: " + (track.duration ? (track.duration / 1000).toFixed(2) + "s" : "(none)"));
-  _helpers.Log("Sample Rate: " + (track.sampleRate || "(none)"));
-  _helpers.Log("Bit Depth: " + (track.bitDepth || "(none)"));
-  _helpers.Log("Bitrate: " + (track.bitrate || "(none)"));
-  _helpers.Log("Beatshift Case: " + (track.beatshiftCase !== undefined ? track.beatshiftCase : "(none)"));
+  // Call refactored helper functions
+  logTrackMetadata(track);
+  logTrackTechnical(track);
+  logCuepointSummary(track);
   
   // File information
   _helpers.Log("\n--- FILE INFO ---");
-  _helpers.Log("File Path: " + (track.filePath || "(none)"));
+  _helpers.Log("File Path: " + (track.location || "(none)"));
   _helpers.Log("File Type: " + (track.fileType || "(none)"));
-  _helpers.Log("File Size: " + (track.fileSize ? (track.fileSize / 1024 / 1024).toFixed(2) + " MB" : "(none)"));
+  _helpers.Log("File Size: " + (track.sizeBytes ? (track.sizeBytes / 1024 / 1024).toFixed(2) + " MB" : "(none)"));
   _helpers.Log("Date Added: " + (track.dateAdded || "(none)"));
   _helpers.Log("Date Modified: " + (track.dateModified || "(none)"));
   _helpers.Log("Import Source: " + (track.importSource || "(none)"));
@@ -568,34 +625,11 @@ function logFullTrackDiagnostic(track) {
     _helpers.Log("Tags: (none)");
   }
   
-  // Cuepoints summary
-  _helpers.Log("\n--- CUEPOINTS SUMMARY ---");
-  if (track.cuepoints && track.cuepoints.length > 0) {
-    _helpers.Log("Total Cuepoints: " + track.cuepoints.length);
-    var hotCount = 0;
-    var memoryCount = 0;
-    var loopCount = 0;
-    
-    for (var i = 0; i < track.cuepoints.length; i++) {
-      var cue = track.cuepoints[i];
-      if (isMemoryCue(cue)) memoryCount++;
-      else hotCount++;
-      if (isLoop(cue)) loopCount++;
-    }
-    
-    _helpers.Log("  Hot Cues: " + hotCount);
-    _helpers.Log("  Memory Cues: " + memoryCount);
-    _helpers.Log("  Loops: " + loopCount);
-  } else {
-    _helpers.Log("Total Cuepoints: 0");
-  }
-  
-  // Data field (platform-specific metadata)
+  // Platform data
   _helpers.Log("\n--- PLATFORM DATA ---");
   if (track.data) {
     _helpers.Log("Data Object: Present");
     
-    // Rekordbox data
     if (track.data.rekordbox) {
       _helpers.Log("\n  Rekordbox Data:");
       for (var key in track.data.rekordbox) {
@@ -605,7 +639,6 @@ function logFullTrackDiagnostic(track) {
       }
     }
     
-    // Serato data
     if (track.data.serato) {
       _helpers.Log("\n  Serato Data:");
       for (var key in track.data.serato) {
@@ -615,7 +648,6 @@ function logFullTrackDiagnostic(track) {
       }
     }
     
-    // Traktor data
     if (track.data.traktor) {
       _helpers.Log("\n  Traktor Data:");
       for (var key in track.data.traktor) {
@@ -625,38 +657,12 @@ function logFullTrackDiagnostic(track) {
       }
     }
     
-    // VirtualDJ data
     if (track.data.virtualdj) {
       _helpers.Log("\n  VirtualDJ Data:");
       for (var key in track.data.virtualdj) {
         if (track.data.virtualdj.hasOwnProperty(key)) {
           _helpers.Log("    " + key + ": " + JSON.stringify(track.data.virtualdj[key]));
         }
-      }
-    }
-    
-    // Check for other platform data
-    var knownPlatforms = ["rekordbox", "serato", "traktor", "virtualdj"];
-    var otherPlatforms = [];
-    for (var key in track.data) {
-      if (track.data.hasOwnProperty(key)) {
-        var isKnown = false;
-        for (var i = 0; i < knownPlatforms.length; i++) {
-          if (key === knownPlatforms[i]) {
-            isKnown = true;
-            break;
-          }
-        }
-        if (!isKnown) {
-          otherPlatforms.push(key);
-        }
-      }
-    }
-    
-    if (otherPlatforms.length > 0) {
-      _helpers.Log("\n  Other Platform Data: " + otherPlatforms.join(", "));
-      for (var i = 0; i < otherPlatforms.length; i++) {
-        _helpers.Log("    " + otherPlatforms[i] + ": " + JSON.stringify(track.data[otherPlatforms[i]]));
       }
     }
   } else {
@@ -911,8 +917,8 @@ function clearMemoryCue(cue) {
 
 /**
  * Compare two timestamps with floating-point tolerance
- * @param {number} t1 - First timestamp in milliseconds
- * @param {number} t2 - Second timestamp in milliseconds
+ * @param {number} t1 - First timestamp in seconds
+ * @param {number} t2 - Second timestamp in seconds
  * @returns {boolean} True if times are within tolerance
  */
 function timesMatch(t1, t2) {
@@ -1545,7 +1551,7 @@ function evaluateTrackCompleteness(cues) {
 
 
 // ============================================================================
-// MAIN PROCESSING LOOP
+// MAIN PROCESSING LOOP (FIX #6: Phase Dependencies Documented)
 // ============================================================================
 
 
@@ -1561,7 +1567,6 @@ if (!validateReservedPositions()) {
   _helpers.Log("\n❌ CONFIG validation failed. Fix errors above and try again.");
   return;
 }
-_helpers.Log("✅ CONFIG validation passed.\n");
 
 _helpers.Log("Processing " + _vars.tracksSelected.length + " track(s)...\n");
 
@@ -1569,8 +1574,6 @@ _helpers.Log("Processing " + _vars.tracksSelected.length + " track(s)...\n");
 
 var tracksUpdated = 0;
 var tracksSkipped = 0;
-
-
 
 for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++) {
   var track = _vars.tracksSelected[trackIndex];
@@ -1597,10 +1600,12 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
     var changes = [];
     var hadError = false;
   
-  // ========== PHASE 1: LEGACY MEMORY FORMAT MIGRATION ==========
+  // ============================================================================
+  // PHASE 1: LEGACY MEMORY FORMAT MIGRATION
+  // ============================================================================
   _helpers.Log("\n--- PHASE 1: LEGACY MEMORY FORMAT MIGRATION ---");
   
-  // Validate for duplicate cue names
+  // ===== PHASE 1: VALIDATE FOR DUPLICATE CUES (FIX #2) =====
   var seenNames = {};
   var duplicates = [];
   var cueIndexMap = {};
@@ -1627,7 +1632,7 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
 
   // Report duplicates with positions for user debugging
   if (duplicates.length > 0) {
-    _helpers.Log("\n WARNING: Duplicate cue names detected:");
+    _helpers.Log("\n⚠️  WARNING: Duplicate cue names detected:");
     for (var i = 0; i < duplicates.length; i++) {
       var dupName = duplicates[i];
       var positions = cueIndexMap[dupName];
@@ -1640,7 +1645,6 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
     }
     _helpers.Log("  Recommendation: Rename cues to have unique names before processing.\n");
   }
-
 
   if (CONFIG.legacyMemoryFormat) {
     _helpers.Log("Legacy format migration enabled");
@@ -1666,10 +1670,14 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
   // Rekordbox color normalization
   _helpers.Log("\n--- REKORDBOX COLOR NORMALIZATION ---");
   for (var i = 0; i < cues.length; i++) {
+    if (cues[i]) {  // ← Add this guard
     applyRekordboxColor(cues[i], i, changes);
+    }
   }
   
-  // ========== PHASE 2: BLANK DROP DETECTION ==========
+  // ============================================================================
+  // PHASE 2: BLANK DROP DETECTION
+  // ============================================================================
   _helpers.Log("\n--- PHASE 2: BLANK DROP DETECTION ---");
   var blankDropProcessed = false;
   
@@ -1750,7 +1758,9 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
     _helpers.Log("Blank drop detection disabled in CONFIG.");
   }
   
-  // ========== PHASE 3: NAME/COLOR NORMALIZATION ==========
+  // ============================================================================
+  // PHASE 3: NAME/COLOR NORMALIZATION
+  // ============================================================================
   _helpers.Log("\n--- PHASE 3: NAME/COLOR NORMALIZATION ---");
   for (var i = 0; i < cues.length; i++) {
     var cue = cues[i];
@@ -1801,7 +1811,9 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
     }
   }
   
-  // ========== PHASE 4: LOOP HANDLING & ACTIVE LOOP MANAGEMENT ==========
+  // ============================================================================
+  // PHASE 4: LOOP HANDLING & ACTIVE LOOP MANAGEMENT
+  // ============================================================================
   _helpers.Log("\n--- PHASE 4: LOOP HANDLING & ACTIVE LOOP MANAGEMENT ---");
   
   var existingActiveMemoryLoop = null;
@@ -1831,6 +1843,7 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
     if (isLoop(cue)) {
       var hadName = (cue.name || "") !== "";
       var genericColorMap = mapToRekordboxColor(CONFIG.genericLoopColor, isMemoryCue(cue));
+      
       if (cue.color !== genericColorMap.rekordboxColor) {
         cue.color = genericColorMap.rekordboxColor;
         changes.push("Loop[" + i + "] \"" + cue.name + "\": color -> " + genericColorMap.rekordboxColor);
@@ -1883,7 +1896,12 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
     }
   }
   
-  // ========== PHASE 5: POSITION SORTING ==========
+  // ============================================================================
+  // PHASE 5: POSITION SORTING & NORMALIZATION (FIX #6: Documented)
+  // ============================================================================
+  // PRODUCES: Sorted cuepoints with correct positions/types
+  // CONSUMED BY: Phase 6 (Template Evaluation) - MUST complete first
+  
   _helpers.Log("\n--- PHASE 5: POSITION SORTING ---");
   var mixInCue = null;
   var mixOutCue = null;
@@ -1902,6 +1920,7 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
     }
   }
   
+  // FIX #1: ALWAYS apply MIX IN/OUT colors
   if (mixInCue !== null && CONFIG.mixMarkers.IN.enabled) {
     var mixInConfig = CONFIG.mixMarkers.IN;
     
@@ -1916,7 +1935,7 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
     var mixInColorMap = mapToRekordboxColor(mixInConfig.color, mixInConfig.isMemory);
     mixInCue.color = mixInColorMap.rekordboxColor;
     
-    _helpers.Log("  ✅ MIX IN  updated: \"" + mixInCue.name + "\" → " + mixInCue.color);
+    _helpers.Log("  ✅ MIX IN [0] updated: \"" + mixInCue.name + "\" → " + mixInCue.color);
   }
 
   // Apply same fix for MIX OUT:
@@ -1932,7 +1951,7 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
     var mixOutColorMap = mapToRekordboxColor(mixOutConfig.color, mixOutConfig.isMemory);
     mixOutCue.color = mixOutColorMap.rekordboxColor;
     
-    _helpers.Log("  ✅ MIX OUT  updated: \"" + mixOutCue.name + "\" → " + mixOutCue.color);
+    _helpers.Log("  ✅ MIX OUT [1] updated: \"" + mixOutCue.name + "\" → " + mixOutCue.color);
   }
 
   
@@ -2003,7 +2022,7 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
         i = hotCues.length;
       }
     }
-
+    
     if (existingHotEmrg !== null) {
       if (emrgMemoryLoop !== null) {
         if (existingHotEmrg.startTime !== emrgMemoryLoop.startTime || existingHotEmrg.endTime !== emrgMemoryLoop.endTime) {
@@ -2030,6 +2049,10 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
         type: "5",
         data: {}
       };
+
+      // Set HOT EMRG to Hot Cue =  data.rekordbox.originalNum = 0
+      clearMemoryCue(newHotEmrg);  
+      
       sortedHotCues[hotEmrgConfig.reservedPosition] = newHotEmrg;
       changes.push("HotEmrg[" + hotEmrgConfig.reservedPosition + "]: created mirror loop \"" + hotEmrgConfig.name + "\" (start: " + newHotEmrg.startTime + ", end: " + newHotEmrg.endTime + ")");
       _helpers.Log("Created HOT EMRG at position [" + hotEmrgConfig.reservedPosition + "] mirroring EMRG memory loop timings");
@@ -2067,17 +2090,17 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
   // BUILD MEMORY CUES ARRAY [8+]
   var emrgMemoryLoopForArray = null;
   var otherMemoryCues = [];
-  
+
   for (var i = 0; i < memoryCues.length; i++) {
     var cue = memoryCues[i];
-    var cueName = normalize(cue.name || "");
-    var normalizedEmrgName = normalize(CONFIG.cueTypes.EMERGENCY.name);
-    var isEmrg = (cueName === normalizedEmrgName || cueName.indexOf("emrg") !== -1 || cueName.indexOf("emergency") !== -1);
-    
-    if (isEmrg && isLoop(cue)) {
-      emrgMemoryLoopForArray = cue;
-    } else {
-      otherMemoryCues.push(cue);
+    if (cue !== null) {
+      var cueName = normalize(cue.name || "");
+      var isEmrg = (cueName.indexOf("emrg") !== -1 || cueName.indexOf("emergency") !== -1);
+      if (isEmrg && isLoop(cue)) {
+        emrgMemoryLoopForArray = cue;
+      } else {
+        otherMemoryCues.push(cue);
+      }
     }
   }
   
@@ -2128,7 +2151,14 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
     _helpers.Log("No changes made.");
   }
   
-  // ========== PHASE 6: TEMPLATE EVALUATION ==========
+  // ============================================================================
+  // PHASE 6: TEMPLATE EVALUATION
+  // ============================================================================
+  // DEPENDS ON: Phase 5 having completed successfully
+  //   - Expects: cuepoints already sorted by position
+  //   - Expects: cue.data.rekordbox.originalNum correctly set
+  //   - Expects: Colors already mapped to Rekordbox format
+  
   if (!hadError) {
     _helpers.Log("\n--- PHASE 6: TEMPLATE EVALUATION ---");
     var evaluation = evaluateTrackCompleteness(track.cuepoints);

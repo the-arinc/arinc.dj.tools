@@ -40,7 +40,7 @@
         },
         {
             "id": "set.rekordbox.cuepoint.template.v2",
-            "name": "*** QA *** Lexicon cuepoint template to rekordbox conversion",
+            "name": "---QA---Lexicon cuepoint template to rekordbox conversion",
             "description": "Comprehensive cuepoint processor: detects blank drops, normalizes D1/D2/BRKD/END/INTRO cues, handles loops, sorts to template positions, and sets custom tags.",
             "config": {
                 "permissions": {
