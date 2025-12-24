@@ -888,8 +888,21 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
     }
   }
   
-  // Create HOT EMRG at [7] by mirroring EMRG memory loop timings
-  if (emrgMemoryLoop !== null) {
+  // Find or create HOT EMRG at [7]
+  var existingHotEmrg = null;
+  for (var i = 0; i < hotCues.length; i++) {
+    var cueName = normalize(hotCues[i].name || "");
+    if (isLoop(hotCues[i]) && !isMemoryCue(hotCues[i]) && cueName.indexOf("hot emrg") !== -1) {
+      existingHotEmrg = hotCues[i];
+      i = hotCues.length;
+    }
+  }
+
+  if (existingHotEmrg !== null) {
+    sortedHotCues[7] = existingHotEmrg;
+    usedHotCues.push(existingHotEmrg);
+    _helpers.Log("Found existing HOT EMRG loop - reusing at position [7]");
+  } else if (emrgMemoryLoop !== null) {
     var newHotEmrg = {
       name: "HOT EMRG",
       position: 7,
@@ -905,6 +918,7 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
   } else {
     _helpers.Log("WARNING: No EMRG memory loop found - position [7] will remain empty");
   }
+
   
   var remainingHotCues = [];
   for (var i = 0; i < hotCues.length; i++) {
@@ -952,9 +966,17 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
   }
   
   // Step 2: Sort all OTHER memory cues by startTime (ascending: earliest → latest)
-  otherMemoryCues.sort(function(a, b) { 
-    return a.startTime - b.startTime; 
-  });
+  // Manual bubble sort to avoid preprocessor function parameter issues
+  for (var i = 0; i < otherMemoryCues.length - 1; i++) {
+    for (var j = 0; j < otherMemoryCues.length - 1 - i; j++) {
+      if (otherMemoryCues[j].startTime > otherMemoryCues[j + 1].startTime) {
+        var temp = otherMemoryCues[j];
+        otherMemoryCues[j] = otherMemoryCues[j + 1];
+        otherMemoryCues[j + 1] = temp;
+      }
+    }
+  }
+
   
   // Step 3: Build final sorted memory cues: [8] = EMRG (locked), [9+] = sorted others
   // EMRG is guaranteed position [8], never sorted or moved
@@ -968,26 +990,27 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
     sortedMemoryCues.push(otherMemoryCues[i]);
   }
   
-  // BUILD FINAL CUEPOINTS ARRAY - PRESERVE INTENTIONAL POSITION GAPS
-  // Positions [0-7] are for hot cues (some deliberately null/empty)
-  // Positions [8+] are for memory cues
+  // BUILD FINAL CUEPOINTS ARRAY - FILTER NULLS, PRESERVE POSITION PROPERTY
+  // Position property defines CDJ slot [0-7] for hot, [8+] for memory
+  // Array contains only valid cues (no nulls), but gaps exist via position values
   var newCuepoints = [];
+
+  // Add hot cues [0-7] - assign position BEFORE adding to array, skip nulls
   for (var i = 0; i < 8; i++) {
-    newCuepoints.push(sortedHotCues[i]);
-  }
-  for (var i = 0; i < sortedMemoryCues.length; i++) {
-    newCuepoints.push(sortedMemoryCues[i]);
-  }
-  
-  // Assign positions to all cues (including nulls)
-  for (var i = 0; i < newCuepoints.length; i++) {
-    if (newCuepoints[i] !== null) {
-      newCuepoints[i].position = i;
+    if (sortedHotCues[i] !== null) {
+      sortedHotCues[i].position = i;
+      newCuepoints.push(sortedHotCues[i]);
     }
   }
-  
+
+  // Add memory cues [8+] - always sequential from position 8
+  for (var i = 0; i < sortedMemoryCues.length; i++) {
+    sortedMemoryCues[i].position = i + 8;
+    newCuepoints.push(sortedMemoryCues[i]);
+  }
+
   track.cuepoints = newCuepoints;
-  
+
   logDiagnostic(track, "AFTER POSITION ASSIGNMENT");
   
   _helpers.Log("\n--- CHANGES ---");
