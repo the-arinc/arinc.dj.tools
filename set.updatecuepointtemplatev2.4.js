@@ -1,5 +1,5 @@
 /**
- * Lexicon DJ Cuepoint Template Plugin v2.4.0
+ * Lexicon DJ Cuepoint Template Plugin v2.5.0
  * =============================================
  * Standardizes DJ track cuepoints for CDJ2000NXS2+ workflow
  * 
@@ -30,6 +30,12 @@
  * ✅ Phase 6: ERROR HANDLING uses hadError flag + nested if statements
  * ✅ All loop iterations complete naturally (no early exits)
  * ✅ Lexicon v4 API FULLY COMPLIANT - READY FOR PRODUCTION
+ * 
+ * CRITICAL FIXES IN v2.5.0:
+ * ✅ Fixed final continue statement in main loop (skipTrack flag)
+ * ✅ Position [8] stays empty when no EMRG (memory cues start at [9])
+ * ✅ HOT EMRG always syncs timings from 'EMRG master loop
+ * ✅ Prevents duplicate HOT EMRG creation when one already exists
  */
 
 
@@ -605,16 +611,18 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
   _helpers.Log(trackSep);
   
   var cues = track.cuepoints || [];
+  var skipTrack = false;
   if (cues.length === 0) {
     _helpers.Log("No cuepoints, skipping.");
     setTrackCustomTag(track, "LXC Cue Error");
     tracksSkipped++;
-    continue;
+    skipTrack = true;
   }
-  
-  logDiagnostic(track, "INITIAL STATE");
-  var changes = [];
-  var hadError = false;
+
+  if (!skipTrack) {
+    logDiagnostic(track, "INITIAL STATE");
+    var changes = [];
+    var hadError = false;
   
   // ========== PHASE 1: ASTERISK TO APOSTROPHE CONVERSION ==========
   _helpers.Log("\n--- PHASE 1: ASTERISK TO APOSTROPHE CONVERSION ---");
@@ -899,10 +907,22 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
   }
 
   if (existingHotEmrg !== null) {
+    if (emrgMemoryLoop !== null) {
+      if (existingHotEmrg.startTime !== emrgMemoryLoop.startTime || existingHotEmrg.endTime !== emrgMemoryLoop.endTime) {
+        existingHotEmrg.startTime = emrgMemoryLoop.startTime;
+        existingHotEmrg.endTime = emrgMemoryLoop.endTime;
+        changes.push("HotEmrg[7]: synced timings to match 'EMRG (start: " + emrgMemoryLoop.startTime + ", end: " + emrgMemoryLoop.endTime + ")");
+        _helpers.Log("HOT EMRG timings updated to match 'EMRG master loop");
+      } else {
+        _helpers.Log("Found existing HOT EMRG loop - timings already match 'EMRG");
+      }
+    } else {
+      _helpers.Log("Found existing HOT EMRG loop - no 'EMRG to sync with");
+    }
     sortedHotCues[7] = existingHotEmrg;
     usedHotCues.push(existingHotEmrg);
-    _helpers.Log("Found existing HOT EMRG loop - reusing at position [7]");
   } else if (emrgMemoryLoop !== null) {
+
     var newHotEmrg = {
       name: "HOT EMRG",
       position: 7,
@@ -1003,12 +1023,18 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
     }
   }
 
-  // Add memory cues [8+] - always sequential from position 8
-  for (var i = 0; i < sortedMemoryCues.length; i++) {
-    sortedMemoryCues[i].position = i + 8;
-    newCuepoints.push(sortedMemoryCues[i]);
+  // Add memory cues [8+] - EMRG locked at [8], others start at [9+]
+  if (emrgMemoryLoopForArray !== null) {
+    emrgMemoryLoopForArray.position = 8;
+    newCuepoints.push(emrgMemoryLoopForArray);
   }
 
+  for (var i = 0; i < otherMemoryCues.length; i++) {
+    otherMemoryCues[i].position = i + 9;  // Start at position 9
+    newCuepoints.push(otherMemoryCues[i]);
+  }
+
+  // Update track with new cuepoints array
   track.cuepoints = newCuepoints;
 
   logDiagnostic(track, "AFTER POSITION ASSIGNMENT");
@@ -1056,6 +1082,7 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
   }
   
   tracksUpdated++;
+}
 }
 
 
