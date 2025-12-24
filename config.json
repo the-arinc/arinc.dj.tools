@@ -1,5 +1,5 @@
 {
-    "id": "arinc-dj-tools",
+    "id": "arinc.dj.tools",
     "author": {
         "name": "Dan Gordon - ARINC",
         "discordUsername": "ARINC",
@@ -19,7 +19,7 @@
                 "allowParallel": true
             }
         },
-        {
+/*         {
             "id": "set.memorycuenosort",
             "name": "Change named Cuepoints to Rekordbox Memory Cues",
             "description": "This action will search the selected songs for cue points with the text in the settings and change it to memory cue for Rekordbox.",
@@ -71,7 +71,7 @@
                 },
                 "allowParallel": true
             }
-        },
+        }, */
         {
             "id": "set.updatecuepointtemplatev2.4",
             "name": "Lexicon cuepoint template to rekordbox conversion",
