@@ -20,28 +20,9 @@
             }
         },
         {
-            "id": "set.rekordbox.cuepoint.template",
-            "name": "Lexicon cuepoint template to rekordbox conversion",
-            "description": "Comprehensive cuepoint processor: detects blank drops, normalizes D1/D2/BRKD/END/INTRO cues, handles loops, sorts to template positions, and sets custom tags.",
-            "config": {
-                "permissions": {
-                    "track": {
-                        "read": ["selected"],
-                        "modify": ["selected"],
-                        "modifyFields": ["cuepoints", "tags"]
-                    },
-                    "customTag": {
-                        "read": ["all"],
-                        "modify": ["all"]
-                    }
-                },
-                "allowParallel": false
-            }
-        },
-        {
             "id": "set.rekordbox.cuepoint.template.v2",
-            "name": "---QA---Lexicon cuepoint template to rekordbox conversion",
-            "description": "Comprehensive cuepoint processor: detects blank drops, normalizes D1/D2/BRKD/END/INTRO cues, handles loops, sorts to template positions, and sets custom tags.",
+            "name": "Set Rekordbox Cuepoint Template",
+            "description": "Standardizes DJ track cuepoints for CDJ2000NXS2 workflow with Rekordbox integration.",
             "config": {
                 "permissions": {
                     "track": {
@@ -54,8 +35,70 @@
                         "modify": ["all"]
                     }
                 },
-                "allowParallel": false
-            }
+                "settings": {
+                    "Memory Cue Format": "prefix",
+                    "Memory Cue Prefix": "'",
+                    "Memory Cue Suffix": "'",
+                    "Memory Cue Wrapper Start": "|",
+                    "Memory Cue Wrapper End": "|",
+                    "Template Completion Threshold": "0.7",
+                    "Custom Tag Category": "Lexicon",
+                    "Complete Template Tag": "LXC Cue Complete",
+                    "Partial Template Tag": "LXC Cue Partial",
+                    "Error Template Tag": "LXC Cue Error",
+                    "Loop Default Color": "orange",
+                    "Timing Tolerance (ms)": "2",
+                    "Enable Minus 32 Cues": "true",
+                    "Minus 32 Prefix": "-32",
+                    "Minus 32 Cues Are Memory": "true",
+                    "Enable Blank Drop Detection": "true",
+                    "Blank Drop Color Pattern": "violet, purple, violet_light, green, lime",
+                    "Drop 1 Cue Name": "D1",
+                    "Drop 1 Cue Is Memory": "false",
+                    "Drop 1 Cue Color": "green",
+                    "Drop 1 Cue Position": "2",
+                    "Drop 1 Cue Aliases": "drop 1,drop1",
+                    "Drop 2 Cue Name": "D2",
+                    "Drop 2 Cue Is Memory": "false",
+                    "Drop 2 Cue Color": "yellow",
+                    "Drop 2 Cue Position": "6",
+                    "Drop 2 Cue Aliases": "drop 2,drop2",
+                    "Intro Cue Name": "INTRO",
+                    "Intro Cue Is Memory": "true",
+                    "Intro Cue Color": "blue",
+                    "Intro Cue Aliases": "start,start cue",
+                    "Breakdown Cue Name": "BRKD",
+                    "Breakdown Cue Is Memory": "true",
+                    "Breakdown Cue Color": "violet",
+                    "Breakdown Cue Aliases": "breakdown,break",
+                    "End Cue Name": "END",
+                    "End Cue Is Memory": "true",
+                    "End Cue Color": "red",
+                    "End Cue Aliases": "outro,end / fade-out,end/fade-out",
+                    "Emergency Cue Name": "EMRG",
+                    "Emergency Cue Is Memory": "true",
+                    "Emergency Cue Color": "orange",
+                    "Emergency Cue Is Loop": "true",
+                    "Emergency Cue Position": "8",
+                    "Emergency Cue Aliases": "emergency,end loop",
+                    "Hot Emergency Cue Name": "HOT EMRG",
+                    "Hot Emergency Cue Is Memory": "false",
+                    "Hot Emergency Cue Color": "orange",
+                    "Hot Emergency Cue Is Loop": "true",
+                    "Hot Emergency Cue Position": "7",
+                    "Mix In Cue Name": "MIX >",
+                    "Mix In Cue Is Memory": "false",
+                    "Mix In Cue Color": "aqua",
+                    "Mix In Cue Position": "0",
+                    "Mix In Cue Aliases": "MIX IN",
+                    "Mix Out Cue Name": "MIX <",
+                    "Mix Out Cue Is Memory": "false",
+                    "Mix Out Cue Color": "magenta",
+                    "Mix Out Cue Position": "1",
+                    "Mix Out Cue Aliases": "MIX OUT"
+                }
+            },
+            "allowParallel": true
         }
     ]
 }
