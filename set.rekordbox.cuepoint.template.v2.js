@@ -41,10 +41,112 @@
  * ============================================================================
  */
 // Version of plugin to ensure running latest for diagnostic purposes in the logfile.
-const PLUGIN_VERSION = "v2.0.18";
+const PLUGIN_VERSION = "v2.1.0";
 
 const typeMap = {"1": "Normal cue", "2": "Fade-in", "3": "Fade-out", "4": "Load marker", "5": "Loop"};
 
+// ============================================================================
+// USER CONFIGURATION FROM config.json
+// ============================================================================
+
+// Read user settings from config
+var memoryFormatMode = config.settings["Memory Cue Format"] || "prefix";
+var memoryFormatPrefix = config.settings["Memory Cue Prefix"] || "'";
+var memoryFormatSuffix = config.settings["Memory Cue Suffix"] || "'";
+var memoryFormatWrapStart = config.settings["Memory Cue Wrapper Start"] || "|";
+var memoryFormatWrapEnd = config.settings["Memory Cue Wrapper End"] || "|";
+var templatePartialThreshold = parseFloat(config.settings["Template Completion Threshold"]) || 0.7;
+var customTagCategory = config.settings["Custom Tag Category"] || "Lexicon";
+var customTagComplete = config.settings["Complete Template Tag"] || "LXC Cue Complete";
+var customTagPartial = config.settings["Partial Template Tag"] || "LXC Cue Partial";
+var customTagError = config.settings["Error Template Tag"] || "LXC Cue Error";
+var genericLoopColor = config.settings["Loop Default Color"] || "orange";
+var timingToleranceMs = parseInt(config.settings["Timing Tolerance (ms)"]) || 2;
+var minus32Enabled = config.settings["Enable Minus 32 Cues"] === "true";
+var minus32Prefix = config.settings["Minus 32 Prefix"] || "-32";
+var minus32IsMemory = config.settings["Minus 32 Cues Are Memory"] === "true";
+var blankDropDetectionEnabled = config.settings["Enable Blank Drop Detection"] === "true";
+var blankDropColorPattern = (config.settings["Blank Drop Color Pattern"] || "violet, purple, violet_light, green, lime").split(",").map(function(s) { return s.trim() });
+
+// Cue types
+var cueTypes = {
+  DROP1: {
+    enabled: config.settings["Drop 1 Enabled"] !== "false",
+    name: config.settings["Drop 1 Cue Name"] || "D1",
+    isMemory: config.settings["Drop 1 Cue Is Memory"] === "true",
+    color: config.settings["Drop 1 Cue Color"] || "green",
+    reservedPosition: parseInt(config.settings["Drop 1 Cue Position"]) || 2,
+    aliases: (config.settings["Drop 1 Cue Aliases"] || "drop 1,drop1").split(",").map(function(s) { return s.trim() })
+  },
+  DROP2: {
+    enabled: config.settings["Drop 2 Enabled"] !== "false",
+    name: config.settings["Drop 2 Cue Name"] || "D2",
+    isMemory: config.settings["Drop 2 Cue Is Memory"] === "true",
+    color: config.settings["Drop 2 Cue Color"] || "yellow",
+    reservedPosition: parseInt(config.settings["Drop 2 Cue Position"]) || 6,
+    aliases: (config.settings["Drop 2 Cue Aliases"] || "drop 2,drop2").split(",").map(function(s) { return s.trim() })
+  },
+  INTRO: {
+    enabled: config.settings["Intro Enabled"] !== "false",
+    name: config.settings["Intro Cue Name"] || "INTRO",
+    isMemory: config.settings["Intro Cue Is Memory"] === "true",
+    color: config.settings["Intro Cue Color"] || "blue",
+    aliases: (config.settings["Intro Cue Aliases"] || "start,start cue").split(",").map(function(s) { return s.trim() })
+  },
+  BREAKDOWN: {
+    enabled: config.settings["Breakdown Enabled"] !== "false",
+    name: config.settings["Breakdown Cue Name"] || "BRKD",
+    isMemory: config.settings["Breakdown Cue Is Memory"] === "true",
+    color: config.settings["Breakdown Cue Color"] || "violet",
+    aliases: (config.settings["Breakdown Cue Aliases"] || "breakdown,break").split(",").map(function(s) { return s.trim() })
+  },
+  END: {
+    enabled: config.settings["End Enabled"] !== "false",
+    name: config.settings["End Cue Name"] || "END",
+    isMemory: config.settings["End Cue Is Memory"] === "true",
+    color: config.settings["End Cue Color"] || "red",
+    aliases: (config.settings["End Cue Aliases"] || "outro,end / fade-out,end/fade-out").split(",").map(function(s) { return s.trim() })
+  },
+  EMERGENCY: {
+    enabled: config.settings["Emergency Enabled"] !== "false",
+    name: config.settings["Emergency Cue Name"] || "EMRG",
+    isMemory: config.settings["Emergency Cue Is Memory"] === "true",
+    color: config.settings["Emergency Cue Color"] || "orange",
+    isLoop: config.settings["Emergency Cue Is Loop"] === "true",
+    reservedPosition: parseInt(config.settings["Emergency Cue Position"]) || 8,
+    aliases: (config.settings["Emergency Cue Aliases"] || "emergency,end loop").split(",").map(function(s) { return s.trim() })
+  },
+  HOT_EMERGENCY: {
+    enabled: config.settings["Hot Emergency Enabled"] !== "false",
+    name: config.settings["Hot Emergency Cue Name"] || "HOT EMRG",
+    isMemory: config.settings["Hot Emergency Cue Is Memory"] === "true",
+    color: config.settings["Hot Emergency Cue Color"] || "orange",
+    isLoop: config.settings["Hot Emergency Cue Is Loop"] === "true",
+    reservedPosition: parseInt(config.settings["Hot Emergency Cue Position"]) || 7
+  }
+};
+
+// Mix markers
+var mixMarkers = {
+  IN: {
+    enabled: config.settings["Mix In Enabled"] !== "false",
+    required: config.settings["Mix In Required"] === "true",
+    name: config.settings["Mix In Cue Name"] || "MIX >",
+    aliases: (config.settings["Mix In Cue Aliases"] || "MIX IN").split(",").map(function(s) { return s.trim() }),
+    isMemory: config.settings["Mix In Cue Is Memory"] === "true",
+    color: config.settings["Mix In Cue Color"] || "aqua",
+    reservedPosition: parseInt(config.settings["Mix In Cue Position"]) || 0
+  },
+  OUT: {
+    enabled: config.settings["Mix Out Enabled"] !== "false",
+    required: config.settings["Mix Out Required"] === "true",
+    name: config.settings["Mix Out Cue Name"] || "MIX <",
+    aliases: (config.settings["Mix Out Cue Aliases"] || "MIX OUT").split(",").map(function(s) { return s.trim() }),
+    isMemory: config.settings["Mix Out Cue Is Memory"] === "true",
+    color: config.settings["Mix Out Cue Color"] || "magenta",
+    reservedPosition: parseInt(config.settings["Mix Out Cue Position"]) || 1
+  }
+};
 
 
 // ============================================================================
@@ -105,181 +207,6 @@ const LEXICON_COLORS = [
   "blue_violet", "violet", "violet_light", "magenta", "magenta_dark",
   "magenta_red", "grey_light", "grey_dark", "black", "white"
 ];
-
-// ============================================================================
-// CUE POSITION CONSTANTS (FIX #3)
-// ============================================================================
-/**
- * Centralized cue position assignments
- * MODIFY THESE VALUES to change reserved cue positions
- */
-const CUE_POSITIONS = {
-  MIX_IN: 0,           // Hot cue - mix start point
-  MIX_OUT: 1,          // Hot cue - mix end point
-  DROP1: 2,            // Hot cue - first drop
-  DROP1_32: 3,         // Memory cue - 32 bars before DROP1
-  BREAKDOWN: 4,        // Hot cue - breakdown section
-  BREAKDOWN_32: 5,     // Memory cue - 32 bars before BREAKDOWN
-  DROP2: 6,            // Hot cue - second drop
-  HOT_EMRG: 7,         // Hot loop - emergency exit (active)
-  EMRG: 8              // Memory loop - emergency exit (backup)
-};
-
-// ============================================================================
-// USER CONFIGURATION
-// ============================================================================
-
-/**
- * Centralized configuration for cue naming conventions and colors
- * MODIFY THESE VALUES to customize cue labels and colors for your workflow
- */
-const CONFIG = {
-  // ========== TIMING TOLERANCE ==========
-  timingToleranceMs: 2,    // Tolerance for timestamp comparison (milliseconds)
-  
-  // ========== MEMORY CUE FORMATTING ==========
-  memoryFormat: {
-    mode: "prefix",          // Options: "prefix", "suffix", "wrapper"
-    prefix: "'",             // Used when mode = "prefix" (e.g., "'INTRO")
-    suffix: "'",             // Used when mode = "suffix" (e.g., "INTRO'")
-    wrapStart: "|",          // Used when mode = "wrapper" (e.g., "|INTRO|")
-    wrapEnd: "|"
-  },
-  
-  // OPTIONAL: Legacy format to migrate FROM (leave as null to disable migration)
-  legacyMemoryFormat: null,
-  // Examples:
-  // { mode: "prefix", prefix: "*" }
-  // { mode: "wrapper", wrapStart: "/", wrapEnd: "\\" }
-  // { mode: "suffix", suffix: "~" }
-  
-  // ========== CUE TYPE DEFINITIONS ==========
-  // Reference the positions constant
-  positions: CUE_POSITIONS,
-  // Each cue type defines: name, isMemory, color, reservedPosition (optional), enabled
-  
-  cueTypes: {
-    DROP1: {
-      enabled: true,          // Set false to disable this cue type entirely
-      name: "D1",
-      isMemory: false,        // Hot cue by default (set true to make memory)
-      color: "green",         // Lexicon color (CDJ-compatible)
-      reservedPosition: CUE_POSITIONS.DROP1,
-      // Alternate names this cue might be called (for recognition)
-      aliases: ["drop 1", "drop1"]
-    },
-    DROP2: {
-      enabled: true,          // Set false to disable this cue type entirely
-      name: "D2",
-      isMemory: false,        // Hot cue by default (set true to make memory)
-      color: "yellow",        // Lexicon color (CDJ-compatible)
-      reservedPosition: CUE_POSITIONS.DROP2,
-      aliases: ["drop 2", "drop2"]
-    },
-    INTRO: {
-      enabled: true,          // Set false to disable this cue type entirely
-      name: "INTRO",
-      isMemory: true,         // Memory cue by default (set false to make hot)
-      color: "blue",          // Lexicon color (CDJ-compatible)
-      aliases: ["start", "start cue"]
-    },
-    BREAKDOWN: {
-      enabled: true,          // Set false to disable this cue type entirely
-      name: "BRKD",
-      isMemory: true,         // Memory cue by default (set false to make hot)
-      color: "violet",        // Lexicon color (CDJ-compatible)
-      aliases: ["breakdown", "break"]
-    },
-    END: {
-      enabled: true,          // Set false to disable this cue type entirely
-      name: "END",
-      isMemory: true,         // Memory cue by default (set false to make hot)
-      color: "red",           // Lexicon color (CDJ-compatible)
-      aliases: ["outro", "end / fade-out", "end/fade-out"]
-    },
-    EMERGENCY: {
-      enabled: true,          // Set false to disable this cue type entirely
-      name: "EMRG",
-      isMemory: true,         // Always memory loop
-      color: "orange",        // Lexicon color (CDJ-compatible)
-      isLoop: true,
-      reservedPosition: CUE_POSITIONS.EMRG,
-      aliases: ["emergency", "end loop"]
-    },
-    HOT_EMERGENCY: {
-      enabled: true,          // Set false to disable HOT EMRG creation
-      name: "HOT EMRG",
-      isMemory: false,        // Always hot loop
-      color: "orange",        // Lexicon color (CDJ-compatible)
-      isLoop: true,
-      reservedPosition: CUE_POSITIONS.HOT_EMRG
-    }
-  },
-  
-  // ========== MINUS32 (16-BAR LEAD-IN) CONFIGURATION ==========
-  minus32: {
-    enabled: true,           // Set false to disable -32 cues entirely
-    prefix: "-32",           // Prefix for lead-in cues (e.g., "-32D1")
-    isMemory: true           // Set true for memory cues, false for hot cues
-    // Note: Change prefix to "-16 BAR" or any other text you prefer
-  },
-  
-  // ========== MIX MARKERS ==========
-  mixMarkers: {
-  // MIX MARKERS ARE HOT-ONLY performance markers.
-  // They may be either a Hot Cue OR a Hot Loop (type is NOT enforced), but they must never be memory.
-  // Recognition supports canonical name + aliases; enforcement renames to canonical and enforces the configured color.
-  IN: {
-    enabled: true,
-    required: false,       // Optional by default; set true to include in template evaluation
-    name: "MIX >",
-    aliases: ["MIX IN"],
-    isMemory: false,       // MUST remain false (hot-only). Kept for backward compatibility.
-    color: "aqua",
-    reservedPosition: CUE_POSITIONS.MIX_IN
-  },
-  OUT: {
-    enabled: true,
-    required: false,       // Optional by default; set true to include in template evaluation
-    name: "MIX <",
-    aliases: ["MIX OUT"],
-    isMemory: false,       // MUST remain false (hot-only). Kept for backward compatibility.
-    color: "magenta",
-    reservedPosition: CUE_POSITIONS.MIX_OUT
-  }
-},
-
-  
-  // ========== BLANK DROP DETECTION ==========
-  blankDropDetection: {
-    enabled: true,           // Set false to disable blank drop pattern detection
-    // Define the expected color pattern for blank drops (4 cues in sequence)
-    colorPattern: [
-      ["violet", "purple", "violet_light"],  // Position [0] - accepts any of these colors
-      ["green", "lime"],                      // Position [1] - accepts any of these colors
-      ["violet", "purple", "violet_light"],  // Position [2] - accepts any of these colors
-      ["green", "lime"]                       // Position [3] - accepts any of these colors
-    ]
-  },
-  
-  // ========== TEMPLATE EVALUATION ==========
-  templateEvaluation: {
-    partialThreshold: 0.7    // Percentage of required cues present for "Partial" status (0.7 = 70%)
-                             // Below this threshold = "Error", at/above = "Partial", 100% = "Complete"
-  },
-  
-  // ========== CUSTOM TAG LABELS ==========
-  customTags: {
-    categoryName: "Lexicon", // Custom tag category name
-    complete: "LXC Cue Complete",
-    partial: "LXC Cue Partial",
-    error: "LXC Cue Error"
-  },
-  
-  // ========== GENERIC LOOP COLOR ==========
-  genericLoopColor: "orange"  // Lexicon color (CDJ-compatible)
-};
-
 
 
 // ============================================================================
@@ -405,6 +332,7 @@ function normalizeColor(cue, index, changes) {
 
 
 
+
 // ============================================================================
 // RESERVED POSITION CONFLICT DETECTION
 // ============================================================================
@@ -418,27 +346,27 @@ function validateReservedPositions() {
   var positionMap = {};
   var conflicts = [];
 
-  if (CONFIG.mixMarkers.IN.enabled && CONFIG.mixMarkers.IN.reservedPosition !== undefined) {
-    var pos = CONFIG.mixMarkers.IN.reservedPosition;
+  if (mixMarkers.IN.enabled && mixMarkers.IN.reservedPosition !== undefined) {
+    var pos = mixMarkers.IN.reservedPosition;
     if (positionMap[pos]) {
-      conflicts.push("Position [" + pos + "]: " + CONFIG.mixMarkers.IN.name + " conflicts with " + positionMap[pos]);
+      conflicts.push("Position [" + pos + "]: " + mixMarkers.IN.name + " conflicts with " + positionMap[pos]);
     } else {
-      positionMap[pos] = CONFIG.mixMarkers.IN.name;
+      positionMap[pos] = mixMarkers.IN.name;
     }
   }
 
-  if (CONFIG.mixMarkers.OUT.enabled && CONFIG.mixMarkers.OUT.reservedPosition !== undefined) {
-    var pos = CONFIG.mixMarkers.OUT.reservedPosition;
+  if (mixMarkers.OUT.enabled && mixMarkers.OUT.reservedPosition !== undefined) {
+    var pos = mixMarkers.OUT.reservedPosition;
     if (positionMap[pos]) {
-      conflicts.push("Position [" + pos + "]: " + CONFIG.mixMarkers.OUT.name + " conflicts with " + positionMap[pos]);
+      conflicts.push("Position [" + pos + "]: " + mixMarkers.OUT.name + " conflicts with " + positionMap[pos]);
     } else {
-      positionMap[pos] = CONFIG.mixMarkers.OUT.name;
+      positionMap[pos] = mixMarkers.OUT.name;
     }
   }
 
-  for (var key in CONFIG.cueTypes) {
-    if (CONFIG.cueTypes.hasOwnProperty(key)) {
-      var cueType = CONFIG.cueTypes[key];
+  for (var key in cueTypes) {
+    if (cueTypes.hasOwnProperty(key)) {
+      var cueType = cueTypes[key];
       if (cueType.enabled && cueType.reservedPosition !== undefined) {
         var pos = cueType.reservedPosition;
         if (positionMap[pos]) {
@@ -736,12 +664,12 @@ function normalize(str) {
  * @returns {string} Formatted memory cue name
  */
 function applyMemoryFormat(baseName) {
-  if (CONFIG.memoryFormat.mode === "wrapper") {
-    return CONFIG.memoryFormat.wrapStart + baseName + CONFIG.memoryFormat.wrapEnd;
-  } else if (CONFIG.memoryFormat.mode === "suffix") {
-    return baseName + CONFIG.memoryFormat.suffix;
+  if (memoryFormatMode === "wrapper") {
+    return memoryFormatWrapStart + baseName + memoryFormatWrapEnd;
+  } else if (memoryFormatMode === "suffix") {
+    return baseName + memoryFormatSuffix;
   } else {
-    return CONFIG.memoryFormat.prefix + baseName;
+    return memoryFormatPrefix + baseName;
   }
 }
 
@@ -788,8 +716,8 @@ function extractFromFormat(name, format) {
  * @returns {string|null} Base name if legacy format detected, null otherwise
  */
 function extractLegacyFormat(name) {
-  if (!CONFIG.legacyMemoryFormat) return null;
-  return extractFromFormat(name, CONFIG.legacyMemoryFormat);
+  if (!null) return null;
+  return extractFromFormat(name, null);
 }
 
 
@@ -834,11 +762,11 @@ function hasMemoryFormat(name) {
 
 /**
  * Get cue type configuration with memory formatting applied if needed
- * @param {string} cueTypeKey - Key from CONFIG.cueTypes (e.g., "INTRO")
+ * @param {string} cueTypeKey - Key from cueTypes (e.g., "INTRO")
  * @returns {Object|null} { name, isMemory, color, reservedPosition, isLoop, enabled, aliases }
  */
 function getCueTypeConfig(cueTypeKey) {
-  var cueType = CONFIG.cueTypes[cueTypeKey];
+  var cueType = cueTypes[cueTypeKey];
   if (!cueType || !cueType.enabled) return null;
   
   var name = cueType.name;
@@ -861,23 +789,23 @@ function getCueTypeConfig(cueTypeKey) {
 
 /**
  * Get minus32 variant of a cue type
- * @param {string} cueTypeKey - Key from CONFIG.cueTypes (e.g., "DROP1")
+ * @param {string} cueTypeKey - Key from cueTypes (e.g., "DROP1")
  * @returns {Object|null} { name, isMemory, color }
  */
 function getMinus32Config(cueTypeKey) {
-  if (!CONFIG.minus32.enabled) return null;
+  if (!minus32Enabled) return null;
   
-  var cueType = CONFIG.cueTypes[cueTypeKey];
+  var cueType = cueTypes[cueTypeKey];
   if (!cueType || !cueType.enabled) return null;
   
-  var baseName = CONFIG.minus32.prefix + cueType.name;
+  var baseName = minus32Prefix + cueType.name;
   
   // Apply memory formatting if -32 cues should be memory cues
-  var name = CONFIG.minus32.isMemory ? applyMemoryFormat(baseName) : baseName;
+  var name = minus32IsMemory ? applyMemoryFormat(baseName) : baseName;
   
   return {
     name: name,
-    isMemory: CONFIG.minus32.isMemory,
+    isMemory: minus32IsMemory,
     color: cueType.color
   };
 }
@@ -889,15 +817,15 @@ function getMinus32Config(cueTypeKey) {
 
 /**
  * Get normalized EMERGENCY cue name safely
- * Guards against CONFIG.cueTypes.EMERGENCY being disabled or undefined
+ * Guards against cueTypes.EMERGENCY being disabled or undefined
  * Prevents crashes when EMERGENCY cue type is disabled in CONFIG
  * @returns {string} Normalized EMERGENCY name or empty string if disabled
  */
 function getNormalizedEmergencyName() {
-  if (!CONFIG.cueTypes.EMERGENCY || !CONFIG.cueTypes.EMERGENCY.enabled) {
+  if (!cueTypes.EMERGENCY || !cueTypes.EMERGENCY.enabled) {
     return "";
   }
-  return normalize(CONFIG.cueTypes.EMERGENCY.name);
+  return normalize(cueTypes.EMERGENCY.name);
 }
 
 /**
@@ -1035,7 +963,7 @@ function timesMatch(t1, t2) {
     return false
   }
 
-  return Math.abs(t1 - t2) <= CONFIG.timingToleranceMs
+  return Math.abs(t1 - t2) <= timingToleranceMs
 }
 
 
@@ -1187,7 +1115,7 @@ function logDiagnostic(track, title) {
 
 /**
  * Map messy cue names to standardized names from CONFIG
- * Dynamically matches based on CONFIG.cueTypes aliases
+ * Dynamically matches based on cueTypes aliases
  * Only returns enabled cue types
  * @param {string|null|undefined} name - Original cue name
  * @returns {string|null} Standardized name or null if no match
@@ -1204,9 +1132,9 @@ function getNormalizedCueName(name) {
   // --------------------------------------------------------------------------
   // 1) Match “base” cue types (D1, D2, INTRO, BRKD, END, etc)
   // --------------------------------------------------------------------------
-  for (var key in CONFIG.cueTypes) {
-    if (CONFIG.cueTypes.hasOwnProperty(key)) {
-      var cueType = CONFIG.cueTypes[key]
+  for (var key in cueTypes) {
+    if (cueTypes.hasOwnProperty(key)) {
+      var cueType = cueTypes[key]
 
       // Skip disabled types (without using `continue`)
       if (cueType.enabled) {
@@ -1237,10 +1165,10 @@ function getNormalizedCueName(name) {
   // --------------------------------------------------------------------------
   // 2) Match “minus32” variants (-32D1, -32BRKD, etc)
   // --------------------------------------------------------------------------
-  if (CONFIG.minus32.enabled) {
-    for (var key in CONFIG.cueTypes) {
-      if (CONFIG.cueTypes.hasOwnProperty(key)) {
-        var cueType = CONFIG.cueTypes[key]
+  if (minus32Enabled) {
+    for (var key in cueTypes) {
+      if (cueTypes.hasOwnProperty(key)) {
+        var cueType = cueTypes[key]
 
         if (cueType.enabled) {
           var m32Config = getMinus32Config(key)
@@ -1248,8 +1176,8 @@ function getNormalizedCueName(name) {
           // Only proceed if minus32 variant is enabled and available
           if (m32Config) {
             // Match "-32" + configured name, with and without a space
-            var minus32Pattern = normalize(CONFIG.minus32.prefix + cueType.name)
-            var minus32PatternSpaced = normalize(CONFIG.minus32.prefix + " " + cueType.name)
+            var minus32Pattern = normalize(minus32Prefix + cueType.name)
+            var minus32PatternSpaced = normalize(minus32Prefix + " " + cueType.name)
 
             if (cleanName === minus32Pattern || cleanName === minus32PatternSpaced) {
               return m32Config.name
@@ -1258,8 +1186,8 @@ function getNormalizedCueName(name) {
             // Match "-32" + aliases, with and without a space
             if (cueType.aliases) {
               for (var i = 0; i < cueType.aliases.length; i++) {
-                var minus32Alias = normalize(CONFIG.minus32.prefix + cueType.aliases[i])
-                var minus32AliasSpaced = normalize(CONFIG.minus32.prefix + " " + cueType.aliases[i])
+                var minus32Alias = normalize(minus32Prefix + cueType.aliases[i])
+                var minus32AliasSpaced = normalize(minus32Prefix + " " + cueType.aliases[i])
 
                 if (cleanName === minus32Alias || cleanName === minus32AliasSpaced) {
                   return m32Config.name
@@ -1281,14 +1209,14 @@ function getNormalizedCueName(name) {
 
 /**
  * Determine if normalized cue should be marked as memory cue
- * Checks CONFIG.cueTypes for user-defined settings
+ * Checks cueTypes for user-defined settings
  * @param {string} normalizedName - Standardized cue name
  * @returns {boolean} True if should be memory cue
  */
 function shouldBeMemoryCue(normalizedName) {
   // Check all cue types
-  for (var key in CONFIG.cueTypes) {
-    if (CONFIG.cueTypes.hasOwnProperty(key)) {
+  for (var key in cueTypes) {
+    if (cueTypes.hasOwnProperty(key)) {
       var cueConfig = getCueTypeConfig(key);
       if (cueConfig && cueConfig.name === normalizedName) {
         return cueConfig.isMemory;
@@ -1297,9 +1225,9 @@ function shouldBeMemoryCue(normalizedName) {
   }
   
   // Check minus32 variants
-  if (CONFIG.minus32.enabled) {
-    for (var key in CONFIG.cueTypes) {
-      if (CONFIG.cueTypes.hasOwnProperty(key)) {
+  if (minus32Enabled) {
+    for (var key in cueTypes) {
+      if (cueTypes.hasOwnProperty(key)) {
         var m32Config = getMinus32Config(key);
         if (m32Config && m32Config.name === normalizedName) {
           return m32Config.isMemory;
@@ -1309,10 +1237,10 @@ function shouldBeMemoryCue(normalizedName) {
   }
   
   // Check mix markers
-  for (var key in CONFIG.mixMarkers) {
-    if (CONFIG.mixMarkers.hasOwnProperty(key)) {
-      if (CONFIG.mixMarkers[key].enabled && CONFIG.mixMarkers[key].name === normalizedName) {
-        return CONFIG.mixMarkers[key].isMemory;
+  for (var key in mixMarkers) {
+    if (mixMarkers.hasOwnProperty(key)) {
+      if (mixMarkers[key].enabled && mixMarkers[key].name === normalizedName) {
+        return mixMarkers[key].isMemory;
       }
     }
   }
@@ -1329,8 +1257,8 @@ function shouldBeMemoryCue(normalizedName) {
  */
 function getExpectedColor(normalizedName) {
   // Check all cue types
-  for (var key in CONFIG.cueTypes) {
-    if (CONFIG.cueTypes.hasOwnProperty(key)) {
+  for (var key in cueTypes) {
+    if (cueTypes.hasOwnProperty(key)) {
       var cueConfig = getCueTypeConfig(key);
       if (cueConfig && cueConfig.name === normalizedName) {
         return cueConfig.color;
@@ -1339,9 +1267,9 @@ function getExpectedColor(normalizedName) {
   }
   
   // Check minus32 variants
-  if (CONFIG.minus32.enabled) {
-    for (var key in CONFIG.cueTypes) {
-      if (CONFIG.cueTypes.hasOwnProperty(key)) {
+  if (minus32Enabled) {
+    for (var key in cueTypes) {
+      if (cueTypes.hasOwnProperty(key)) {
         var m32Config = getMinus32Config(key);
         if (m32Config && m32Config.name === normalizedName) {
           return m32Config.color;
@@ -1351,10 +1279,10 @@ function getExpectedColor(normalizedName) {
   }
   
   // Check mix markers
-  for (var key in CONFIG.mixMarkers) {
-    if (CONFIG.mixMarkers.hasOwnProperty(key)) {
-      if (CONFIG.mixMarkers[key].enabled && CONFIG.mixMarkers[key].name === normalizedName) {
-        return CONFIG.mixMarkers[key].color;
+  for (var key in mixMarkers) {
+    if (mixMarkers.hasOwnProperty(key)) {
+      if (mixMarkers[key].enabled && mixMarkers[key].name === normalizedName) {
+        return mixMarkers[key].color;
       }
     }
   }
@@ -1436,11 +1364,11 @@ function enforceMixMarker(cue, markerConfig, markerLabel, changes, ref) {
 }
 
 function matchesMixIn(name) {
-  return matchesMixMarker(name, CONFIG.mixMarkers.IN)
+  return matchesMixMarker(name, mixMarkers.IN)
 }
 
 function matchesMixOut(name) {
-  return matchesMixMarker(name, CONFIG.mixMarkers.OUT)
+  return matchesMixMarker(name, mixMarkers.OUT)
 }
 
 
@@ -1505,7 +1433,7 @@ function setTrackCustomTag(track, tagType) {
   
   if (!track.tags) track.tags = [];
   
-  var categoryName = CONFIG.customTags.categoryName;
+  var categoryName = customTagCategory;
   var lexiconCategory = null;
   for (var i = 0; i < _vars.customTagCategories.length; i++) {
     if (_vars.customTagCategories[i].label === categoryName) {
@@ -1521,9 +1449,9 @@ function setTrackCustomTag(track, tagType) {
   
   // Get all status tag labels from CONFIG
   var statusTagLabels = [
-    CONFIG.customTags.complete,
-    CONFIG.customTags.partial,
-    CONFIG.customTags.error
+    customTagComplete,
+    customTagPartial,
+    customTagError
   ];
   
   var tagsToRemove = []
@@ -1564,11 +1492,11 @@ for (var i = 0; i < _vars.customTags.length; i++) {
   // Get the appropriate tag label based on type
   var tagLabel = ""
 if (tagType === "complete") {
-  tagLabel = CONFIG.customTags.complete
+  tagLabel = customTagComplete
 } else if (tagType === "partial") {
-  tagLabel = CONFIG.customTags.partial
+  tagLabel = customTagPartial
 } else if (tagType === "error") {
-  tagLabel = CONFIG.customTags.error
+  tagLabel = customTagError
 }
   
   var targetTag = findCustomTag(tagLabel, categoryName);
@@ -1590,7 +1518,7 @@ if (tagType === "complete") {
 /**
  * Evaluate track completeness against template
  * Only checks enabled cue types
- * Uses configurable threshold from CONFIG.templateEvaluation.partialThreshold
+ * Uses configurable threshold from templatePartialThreshold
  * @param {Array} cues - Array of cuepoint objects
  * @returns {Object} Evaluation results
  */
@@ -1653,11 +1581,11 @@ function evaluateTrackCompleteness(cues) {
 
   var mixInConfig = null
   var mixOutConfig = null
-  if (CONFIG.mixMarkers && CONFIG.mixMarkers.IN) {
-    mixInConfig = CONFIG.mixMarkers.IN
+  if (mixMarkers && mixMarkers.IN) {
+    mixInConfig = mixMarkers.IN
   }
-  if (CONFIG.mixMarkers && CONFIG.mixMarkers.OUT) {
-    mixOutConfig = CONFIG.mixMarkers.OUT
+  if (mixMarkers && mixMarkers.OUT) {
+    mixOutConfig = mixMarkers.OUT
   }
 
   var expectedMixInColor = null
@@ -1793,7 +1721,7 @@ function evaluateTrackCompleteness(cues) {
 
   var allPresent = (requiredCount > 0) && (presentCount === requiredCount)
   var allColorsCorrect = (presentCount > 0) && (colorCorrectCount === presentCount)
-  var mostPresent = (requiredCount > 0) && (presentCount >= (requiredCount * CONFIG.templateEvaluation.partialThreshold))
+  var mostPresent = (requiredCount > 0) && (presentCount >= (requiredCount * templatePartialThreshold))
 
   return {
     allPresent: allPresent,
@@ -1920,7 +1848,7 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
     _helpers.Log("  Recommendation: Rename cues to have unique names before processing.");
   }
 
-  if (CONFIG.legacyMemoryFormat) {
+  if (null) {
     _helpers.Log("Legacy format migration enabled");
     for (var i = 0; i < cues.length; i++) {
       var cue = cues[i];
@@ -1956,7 +1884,7 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
 _helpers.Log("--- PHASE 2: BLANK DROP DETECTION ---")
 var blankDropProcessed = false
 
-if (CONFIG.blankDropDetection.enabled && cues.length >= 4 && !blankDropProcessed) {
+if (blankDropDetectionEnabled && cues.length >= 4 && !blankDropProcessed) {
   var hasFirst4 = cues[0] && cues[1] && cues[2] && cues[3]
 
   if (!hasFirst4) {
@@ -1978,7 +1906,7 @@ if (CONFIG.blankDropDetection.enabled && cues.length >= 4 && !blankDropProcessed
       var c2 = cues[2].color || ""
       var c3 = cues[3].color || ""
 
-      var pattern = CONFIG.blankDropDetection.colorPattern || []
+      var pattern = blankDropColorPattern || []
       var patternMatch = false
 
       if (pattern.length >= 4) {
@@ -2036,7 +1964,7 @@ if (CONFIG.blankDropDetection.enabled && cues.length >= 4 && !blankDropProcessed
     }
   }
 } else {
-  if (!CONFIG.blankDropDetection.enabled) {
+  if (!blankDropDetectionEnabled) {
     _helpers.Log("Blank drop detection disabled in CONFIG.")
   }
 }
@@ -2145,13 +2073,13 @@ for (var i = 0; i < cues.length; i++) {
       var isMixOut = matchesMixOut(cue.name)
 
       if (isMixIn) {
-        enforceMixMarker(cue, CONFIG.mixMarkers.IN, "MIX IN", changes, i)
+        enforceMixMarker(cue, mixMarkers.IN, "MIX IN", changes, i)
         hadName = true
       } else if (isMixOut) {
-        enforceMixMarker(cue, CONFIG.mixMarkers.OUT, "MIX OUT", changes, i)
+        enforceMixMarker(cue, mixMarkers.OUT, "MIX OUT", changes, i)
         hadName = true
       } else {
-        var genericColorMap = normalizeToCompatibleColor(CONFIG.genericLoopColor, isMemoryCue(cue))
+        var genericColorMap = normalizeToCompatibleColor(genericLoopColor, isMemoryCue(cue))
 
         if (cue.color !== genericColorMap.compatibleColor) {
           cue.color = genericColorMap.compatibleColor
@@ -2248,14 +2176,14 @@ for (var i = 0; i < cues.length; i++) {
   
     // FIX #1: MIX markers are HOT-only (never memory) and may be cue OR loop.
   // Enforce canonical name + configured color for both cues and loops.
-  if (mixInCue !== null && CONFIG.mixMarkers.IN.enabled) {
-    enforceMixMarker(mixInCue, CONFIG.mixMarkers.IN, "MIX IN", changes, mixInCue.position)
-    _helpers.Log("  ✅ MIX IN [0] enforced: \"" + CONFIG.mixMarkers.IN.name + "\" → " + mixInCue.color)
+  if (mixInCue !== null && mixMarkers.IN.enabled) {
+    enforceMixMarker(mixInCue, mixMarkers.IN, "MIX IN", changes, mixInCue.position)
+    _helpers.Log("  ✅ MIX IN [0] enforced: \"" + mixMarkers.IN.name + "\" → " + mixInCue.color)
   }
 
-  if (mixOutCue !== null && CONFIG.mixMarkers.OUT.enabled) {
-    enforceMixMarker(mixOutCue, CONFIG.mixMarkers.OUT, "MIX OUT", changes, mixOutCue.position)
-    _helpers.Log("  ✅ MIX OUT [1] enforced: \"" + CONFIG.mixMarkers.OUT.name + "\" → " + mixOutCue.color)
+  if (mixOutCue !== null && mixMarkers.OUT.enabled) {
+    enforceMixMarker(mixOutCue, mixMarkers.OUT, "MIX OUT", changes, mixOutCue.position)
+    _helpers.Log("  ✅ MIX OUT [1] enforced: \"" + mixMarkers.OUT.name + "\" → " + mixOutCue.color)
   }
 
 
@@ -2298,9 +2226,9 @@ for (var i = 0; i < cues.length; i++) {
     var name = shouldCheck ? (hc.name || "") : ""
 
     if (shouldCheck) {
-      for (var key in CONFIG.cueTypes) {
-        if (CONFIG.cueTypes.hasOwnProperty(key)) {
-          var ct = CONFIG.cueTypes[key]
+      for (var key in cueTypes) {
+        if (cueTypes.hasOwnProperty(key)) {
+          var ct = cueTypes[key]
           if (
             ct &&
             ct.enabled &&
@@ -2317,19 +2245,19 @@ for (var i = 0; i < cues.length; i++) {
       }
 
       // Mix markers are always hot-only template markers
-      if (CONFIG.mixMarkers && CONFIG.mixMarkers.IN && CONFIG.mixMarkers.IN.enabled && CONFIG.mixMarkers.IN.name) {
-        if (name === CONFIG.mixMarkers.IN.name) {
+      if (mixMarkers && mixMarkers.IN && mixMarkers.IN.enabled && mixMarkers.IN.name) {
+        if (name === mixMarkers.IN.name) {
           isTemplate = true
         }
       }
-      if (CONFIG.mixMarkers && CONFIG.mixMarkers.OUT && CONFIG.mixMarkers.OUT.enabled && CONFIG.mixMarkers.OUT.name) {
-        if (name === CONFIG.mixMarkers.OUT.name) {
+      if (mixMarkers && mixMarkers.OUT && mixMarkers.OUT.enabled && mixMarkers.OUT.name) {
+        if (name === mixMarkers.OUT.name) {
           isTemplate = true
         }
       }
 
       // Allow HOT EMRG alias even if CONFIG name differs slightly
-      if (!isTemplate && CONFIG.cueTypes && CONFIG.cueTypes.HOT_EMERGENCY && CONFIG.cueTypes.HOT_EMERGENCY.enabled) {
+      if (!isTemplate && cueTypes && cueTypes.HOT_EMERGENCY && cueTypes.HOT_EMERGENCY.enabled) {
         if (name === "HOT EMRG") {
           isTemplate = true
         }
@@ -2371,8 +2299,8 @@ for (var i = 0; i < cues.length; i++) {
   var usedHotCues = [];
   var emrgMemoryLoop = null;
   
-  var mixInConfig = CONFIG.mixMarkers.IN;
-  var mixOutConfig = CONFIG.mixMarkers.OUT;
+  var mixInConfig = mixMarkers.IN;
+  var mixOutConfig = mixMarkers.OUT;
   var d1Config = getCueTypeConfig("DROP1");
   var d2Config = getCueTypeConfig("DROP2");
   var hotEmrgConfig = getCueTypeConfig("HOT_EMERGENCY");
@@ -2663,7 +2591,7 @@ if (missingCues.length > 0) {
       var endm32 = getMinus32Config("END")
 
       _helpers.Log("Required cues present: " + presentCount + "/" + requiredCount)
-      _helpers.Log("Partial threshold: " + (CONFIG.templateEvaluation.partialThreshold * 100) + "%")
+      _helpers.Log("Partial threshold: " + (templatePartialThreshold * 100) + "%")
 
       if (introConfig) { _helpers.Log("  " + introConfig.name + ": " + (evaluation.required.intro ? "YES ✓" : "NO ✗")) }
       if (d1Config) { _helpers.Log("  " + d1Config.name + ": " + (evaluation.required.d1 ? "YES ✓" : "NO ✗")) }
@@ -2685,7 +2613,7 @@ if (missingCues.length > 0) {
         _helpers.Log("⚠ Template Status: PARTIAL")
         setTrackCustomTag(track, "partial")
       } else {
-        _helpers.Log("✗ Template Status: ERROR (below " + (CONFIG.templateEvaluation.partialThreshold * 100) + "% threshold)")
+        _helpers.Log("✗ Template Status: ERROR (below " + (templatePartialThreshold * 100) + "% threshold)")
         setTrackCustomTag(track, "error")
       }
     }
