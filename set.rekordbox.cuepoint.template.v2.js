@@ -2042,7 +2042,7 @@ if (CONFIG.blankDropDetection.enabled && cues.length >= 4 && !blankDropProcessed
 }
 
   
- // ============================================================================
+// ============================================================================
 // PHASE 3: NAME/COLOR NORMALIZATION
 // ============================================================================
 _helpers.Log("--- PHASE 3 NAME/COLOR NORMALIZATION ---");
@@ -2094,9 +2094,11 @@ for (var i = 0; i < cues.length; i++) {
         if (shouldBeMemory && !isMemoryCue(cue)) {
           setMemoryCue(cue);
           changeDetails.push("changed to memory cue");
+          _helpers.Log("  ⚠️  Cue[" + i + "] \"" + cue.name + "\" converted to memory cue (has memory format)");
         } else if (!shouldBeMemory && isMemoryCue(cue)) {
           clearMemoryCue(cue);
           changeDetails.push("changed to hot cue");
+          _helpers.Log("  ⚠️  Cue[" + i + "] \"" + cue.name + "\" converted to hot cue (missing memory format)");
         }
 
         var changeLog = "Cue[" + i + "] " + (cue.name || "(unnamed)") + ": " + changeDetails.join(", ");
@@ -2106,6 +2108,7 @@ for (var i = 0; i < cues.length; i++) {
     }
   }
 }
+
 
 
   // ============================================================================
