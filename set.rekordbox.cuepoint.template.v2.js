@@ -1,5 +1,5 @@
 /**
- * Set Rekordbox Cuepoint Template v2.0.5
+ * Set Rekordbox Cuepoint Template
  * ============================================================================
  * Standardizes DJ track cuepoints for CDJ2000NXS2+ workflow with Rekordbox integration
  * 
@@ -41,7 +41,7 @@
  * ============================================================================
  */
 // Version of plugin to ensure running latest for diagnostic purposes in the logfile.
-const PLUGIN_VERSION = "v2.0.5";
+const PLUGIN_VERSION = "v2.0.8";
 
 const typeMap = {"1": "Normal cue", "2": "Fade-in", "3": "Fade-out", "4": "Load marker", "5": "Loop"};
 
@@ -68,7 +68,7 @@ const CDJ_COMPATIBLE_COLORS = {
     "yellow",       // Yellow on CDJs
     "green",        // Green on CDJs
     "aqua",         // Aqua/Cyan on CDJs
-    "blue",          // Blue on CDJs
+    "blue",         // Blue on CDJs
     "violet",       // Purple on CDJs
     "white"         // No color on CDJs
   ],
@@ -254,7 +254,6 @@ const CONFIG = {
   blankDropDetection: {
     enabled: true,           // Set false to disable blank drop pattern detection
     // Define the expected color pattern for blank drops (4 cues in sequence)
-    // Colors specified in Lexicon enum format
     colorPattern: [
       ["violet", "purple", "violet_light"],  // Position [0] - accepts any of these colors
       ["green", "lime"],                      // Position [1] - accepts any of these colors
@@ -298,7 +297,7 @@ const CONFIG = {
 function normalizeToCompatibleColor(lexiconColor, isMemory) {
   if (!lexiconColor) {
     return {
-      compatibleColor: isMemory ? "white" : "violet_light",
+      compatibleColor: "white",
       wasNormalized: false,
       originalColor: lexiconColor
     };
@@ -327,25 +326,25 @@ function normalizeToCompatibleColor(lexiconColor, isMemory) {
   var compatibleColor = normalized;
 
   // Red family
-  if (normalized === "red_dark") { compatibleColor = "red" }
-  if (normalized === "red_light") { compatibleColor = isMemory ? "magenta" : "magenta_red" }
-  if (normalized === "red_orange") { compatibleColor = "orange" }
+  if (normalized === "red_dark") { compatibleColor = "red"; }
+  if (normalized === "red_light") { compatibleColor = isMemory ? "magenta" : "magenta_red"; }
+  if (normalized === "red_orange") { compatibleColor = "orange"; }
 
   // Yellow family
-  if (normalized === "beige") { compatibleColor = "yellow" }
-  if (normalized === "green_light") { compatibleColor = isMemory ? "green" : "lime" }
+  if (normalized === "beige") { compatibleColor = "yellow"; }
+  if (normalized === "green_light") { compatibleColor = isMemory ? "green" : "lime"; }
 
   // Blue family
-  if (normalized === "blue_light") { compatibleColor = "blue" }
-  if (normalized === "blue_violet") { compatibleColor = "violet" }
+  if (normalized === "blue_light") { compatibleColor = "blue"; }
+  if (normalized === "blue_violet") { compatibleColor = "violet"; }
 
   // Magenta family
-  if (normalized === "magenta_dark") { compatibleColor = "magenta" }
+  if (normalized === "magenta_dark") { compatibleColor = "magenta"; }
 
   // Grey/Black/White family
-  if (normalized === "grey_light") { compatibleColor = isMemory ? "white" : "violet_light" }
-  if (normalized === "grey_dark") { compatibleColor = isMemory ? "violet" : "blue_dark" }
-  if (normalized === "black") { compatibleColor = isMemory ? "violet" : "blue_dark" }
+  if (normalized === "grey_light") { compatibleColor = isMemory ? "white" : "violet_light"; }
+  if (normalized === "grey_dark") { compatibleColor = isMemory ? "violet" : "blue_dark"; }
+  if (normalized === "black") { compatibleColor = isMemory ? "violet" : "blue_dark"; }
 
   // Ensure result is in the target palette
   var finalIsCompatible = false;
@@ -356,8 +355,8 @@ function normalizeToCompatibleColor(lexiconColor, isMemory) {
   }
 
   if (!finalIsCompatible) {
-    // Ultimate fallback
-    compatibleColor = isMemory ? "white" : "violet_light";
+    // Ultimate fallback – white is valid "no color" for both hot and memory
+    compatibleColor = "white";
   }
 
   return {
@@ -366,6 +365,7 @@ function normalizeToCompatibleColor(lexiconColor, isMemory) {
     originalColor: lexiconColor
   };
 }
+
 
 
 
@@ -538,6 +538,43 @@ function logCuepointSummary(track) {
 }
 
 /**
+ * Decode import source value to human-readable string
+ * @param {number} importSource - Import source code from track
+ * @returns {string} Human-readable import source
+ */
+function decodeImportSource(importSource) {
+  // Based on Lexicon API documentation
+  // -1 = Local/Manual, 0 = Rekordbox, 1 = Traktor, 2 = Serato, 3 = VirtualDJ, 4 = Engine DJ, 5 = djay
+  if (importSource === -1) return "Local/Manual";
+  if (importSource === 0) return "Rekordbox";
+  if (importSource === 1) return "Traktor";
+  if (importSource === 2) return "Serato";
+  if (importSource === 3) return "VirtualDJ";
+  if (importSource === 4) return "Engine DJ";
+  if (importSource === 5) return "djay";
+  return "Unknown (" + importSource + ")";
+}
+
+/**
+ * Get tag label from tag ID
+ * @param {number} tagId - Tag ID
+ * @returns {string} Tag label or empty string if not found
+ */
+function getTagLabel(tagId) {
+  // v2.0.7 FIX: Guard against vars not being defined
+  if (typeof vars === "undefined") return "";
+  if (!vars) return "";
+  if (!vars.customTags) return "";
+
+  for (var i = 0; i < vars.customTags.length; i++) {
+    if (vars.customTags[i] && vars.customTags[i].id === tagId) {
+      return vars.customTags[i].label || "";
+    }
+  }
+  return "";
+}
+
+/**
  * Log complete track diagnostic data (all API fields)
  * Helps debug issues by showing full track state
  * @param {Object} track - Track object
@@ -547,16 +584,16 @@ function logFullTrackDiagnostic(track) {
   _helpers.Log("\n" + sep);
   _helpers.Log("FULL TRACK DIAGNOSTIC DATA");
   _helpers.Log(sep);
-  
+
   // Core identification
   _helpers.Log("ID: " + (track.id || "(none)"));
   _helpers.Log("Type: " + (track.type || "(none)"));
-  
+
   // Call refactored helper functions
   logTrackMetadata(track);
   logTrackTechnical(track);
   logCuepointSummary(track);
-  
+
   // File information
   _helpers.Log("\n--- FILE INFO ---");
   _helpers.Log("File Path: " + (track.location || "(none)"));
@@ -564,31 +601,38 @@ function logFullTrackDiagnostic(track) {
   _helpers.Log("File Size: " + (track.sizeBytes ? (track.sizeBytes / 1024 / 1024).toFixed(2) + " MB" : "(none)"));
   _helpers.Log("Date Added: " + (track.dateAdded || "(none)"));
   _helpers.Log("Date Modified: " + (track.dateModified || "(none)"));
-  _helpers.Log("Import Source: " + (track.importSource || "(none)"));
-  
+  _helpers.Log("Import Source: " + decodeImportSource(track.importSource));
+
   // Ratings and flags
   _helpers.Log("\n--- RATINGS & FLAGS ---");
   _helpers.Log("Rating: " + (track.rating !== undefined ? track.rating : "(none)"));
   _helpers.Log("Play Count: " + (track.playCount !== undefined ? track.playCount : "(none)"));
   _helpers.Log("Last Played: " + (track.lastPlayed || "(none)"));
   _helpers.Log("Color: " + (track.color || "(none)"));
-  
-  // Tags
+
+  // Tags - Enhanced to show labels (v2.0.6) with proper guards (v2.0.7)
   _helpers.Log("\n--- TAGS ---");
   if (track.tags && track.tags.length > 0) {
     _helpers.Log("Tags: " + track.tags.length + " tag(s)");
     for (var i = 0; i < track.tags.length; i++) {
-      _helpers.Log("  [" + i + "] Tag ID: " + track.tags[i]);
+      var tagId = track.tags[i];
+      var tagLabel = getTagLabel(tagId);
+      if (tagLabel) {
+        _helpers.Log("  [" + i + "] Tag ID: " + tagId + " \"" + tagLabel + "\"");
+      } else {
+        _helpers.Log("  [" + i + "] Tag ID: " + tagId);
+      }
     }
   } else {
     _helpers.Log("Tags: (none)");
   }
-  
-  // Platform data
+
+  // Platform data - Enhanced to include Serato and djay (v2.0.6)
   _helpers.Log("\n--- PLATFORM DATA ---");
   if (track.data) {
     _helpers.Log("Data Object: Present");
-    
+
+    // Rekordbox
     if (track.data.rekordbox) {
       _helpers.Log("\n  Rekordbox Data:");
       for (var key in track.data.rekordbox) {
@@ -597,7 +641,8 @@ function logFullTrackDiagnostic(track) {
         }
       }
     }
-    
+
+    // Serato
     if (track.data.serato) {
       _helpers.Log("\n  Serato Data:");
       for (var key in track.data.serato) {
@@ -606,7 +651,8 @@ function logFullTrackDiagnostic(track) {
         }
       }
     }
-    
+
+    // Traktor
     if (track.data.traktor) {
       _helpers.Log("\n  Traktor Data:");
       for (var key in track.data.traktor) {
@@ -615,7 +661,8 @@ function logFullTrackDiagnostic(track) {
         }
       }
     }
-    
+
+    // VirtualDJ
     if (track.data.virtualdj) {
       _helpers.Log("\n  VirtualDJ Data:");
       for (var key in track.data.virtualdj) {
@@ -624,10 +671,30 @@ function logFullTrackDiagnostic(track) {
         }
       }
     }
+
+    // djay (if available)
+    if (track.data.djay) {
+      _helpers.Log("\n  djay Data:");
+      for (var key in track.data.djay) {
+        if (track.data.djay.hasOwnProperty(key)) {
+          _helpers.Log("    " + key + ": " + JSON.stringify(track.data.djay[key]));
+        }
+      }
+    }
+
+    // Engine DJ (if available)
+    if (track.data.enginedj) {
+      _helpers.Log("\n  Engine DJ Data:");
+      for (var key in track.data.enginedj) {
+        if (track.data.enginedj.hasOwnProperty(key)) {
+          _helpers.Log("    " + key + ": " + JSON.stringify(track.data.enginedj[key]));
+        }
+      }
+    }
   } else {
     _helpers.Log("Platform Data: (none)");
   }
-  
+
   _helpers.Log(sep + "\n");
 }
 
@@ -1862,7 +1929,7 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
     _helpers.Log("No legacy format defined - skipping migration");
   }
   
-  // CDJ-compatible color normalization
+  // Rekordbox color normalization
   _helpers.Log("\n--- CDJ-COMPATIBLE COLOR NORMALIZATION ---");
   for (var i = 0; i < cues.length; i++) {
     if (cues[i]) {  // ← Add this guard
@@ -2193,6 +2260,96 @@ for (var i = 0; i < cues.length; i++) {
   }
   
   _helpers.Log("Found " + hotCues.length + " hot, " + memoryCues.length + " memory");
+
+    // v2.0.8: Warn if non-template hot cues are using reserved hot slots (0–7), non-destructive.
+  var reservedHotConflicts = []
+  var hotRangeStart = 0
+  var hotRangeEnd = 7
+
+  for (var i = 0; i < hotCues.length; i++) {
+    var hc = hotCues[i]
+    var shouldCheck = true
+
+    if (!hc) {
+      shouldCheck = false
+    }
+
+    if (shouldCheck && (hc.position === undefined || hc.position < hotRangeStart || hc.position > hotRangeEnd)) {
+      shouldCheck = false
+    }
+
+    // Treat any enabled hot cue with a reservedPosition in 0–7 as a template cue
+    var isTemplate = false
+    var name = shouldCheck ? (hc.name || "") : ""
+
+    if (shouldCheck) {
+      for (var key in CONFIG.cueTypes) {
+        if (CONFIG.cueTypes.hasOwnProperty(key)) {
+          var ct = CONFIG.cueTypes[key]
+          if (
+            ct &&
+            ct.enabled &&
+            ct.isMemory === false &&
+            ct.reservedPosition !== undefined &&
+            ct.reservedPosition >= hotRangeStart &&
+            ct.reservedPosition <= hotRangeEnd &&
+            ct.name &&
+            name === ct.name
+          ) {
+            isTemplate = true
+          }
+        }
+      }
+
+      // Mix markers are always hot-only template markers
+      if (CONFIG.mixMarkers && CONFIG.mixMarkers.IN && CONFIG.mixMarkers.IN.enabled && CONFIG.mixMarkers.IN.name) {
+        if (name === CONFIG.mixMarkers.IN.name) {
+          isTemplate = true
+        }
+      }
+      if (CONFIG.mixMarkers && CONFIG.mixMarkers.OUT && CONFIG.mixMarkers.OUT.enabled && CONFIG.mixMarkers.OUT.name) {
+        if (name === CONFIG.mixMarkers.OUT.name) {
+          isTemplate = true
+        }
+      }
+
+      // Allow HOT EMRG alias even if CONFIG name differs slightly
+      if (!isTemplate && CONFIG.cueTypes && CONFIG.cueTypes.HOT_EMERGENCY && CONFIG.cueTypes.HOT_EMERGENCY.enabled) {
+        if (name === "HOT EMRG") {
+          isTemplate = true
+        }
+      }
+
+      if (isTemplate) {
+        shouldCheck = false
+      }
+    }
+
+    if (shouldCheck) {
+      reservedHotConflicts.push({
+        position: hc.position,
+        name: name || "(unnamed)"
+      })
+    }
+  }
+
+  if (reservedHotConflicts.length > 0) {
+    _helpers.Log("")
+    _helpers.Log("⚠️  RESERVED HOT POSITIONS IN USE:")
+    _helpers.Log("The following hot cues are using reserved hot slots (0-7):")
+    for (var j = 0; j < reservedHotConflicts.length; j++) {
+      _helpers.Log(
+        "  • Position [" +
+          reservedHotConflicts[j].position +
+          ']: "' +
+          reservedHotConflicts[j].name +
+          '" (reserved hot slot)'
+      )
+    }
+    _helpers.Log("Note: Cues are preserved (non-destructive).")
+    _helpers.Log("")
+  }
+
   
   // BUILD HOT CUES ARRAY [0-7]
   var sortedHotCues = [null, null, null, null, null, null, null, null];
