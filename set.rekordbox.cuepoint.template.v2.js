@@ -41,7 +41,7 @@
  * ============================================================================
  */
 // Version of plugin to ensure running latest for diagnostic purposes in the logfile.
-const PLUGIN_VERSION = "v2.0.8";
+const PLUGIN_VERSION = "v2.0.17";
 
 const typeMap = {"1": "Normal cue", "2": "Fade-in", "3": "Fade-out", "4": "Load marker", "5": "Loop"};
 
@@ -451,35 +451,35 @@ function validateReservedPositions() {
   }
 
   if (conflicts.length > 0) {
-    _helpers.Log("\n" + "################################################################################");
+    _helpers.Log("################################################################################");
     _helpers.Log("🔴 CONFIGURATION ERROR: RESERVED POSITION CONFLICTS");
-    _helpers.Log("################################################################################\n");
+    _helpers.Log("################################################################################");
     _helpers.Log("The following cue types have conflicting reserved positions:");
-    _helpers.Log("(Two or more cue types assigned to the same position)\n");
+    _helpers.Log("(Two or more cue types assigned to the same position)");
 
     for (var i = 0; i < conflicts.length; i++) {
       _helpers.Log("  ❌ " + conflicts[i]);
     }
 
     // Enhanced guidance (FIX #4)
-    _helpers.Log("\n--- SUGGESTED FIX ---\n");
-    _helpers.Log("Each cue type must have a UNIQUE reservedPosition.\n");
-    _helpers.Log("Valid position ranges:\n");
+    _helpers.Log("--- SUGGESTED FIX ---");
+    _helpers.Log("Each cue type must have a UNIQUE reservedPosition.");
+    _helpers.Log("Valid position ranges:");
     _helpers.Log("  Hot Cues:     [0-7]   (8 slots)");
-    _helpers.Log("  Memory Cues:  [8-15]  (8 slots)\n");
-    _helpers.Log("Example valid configuration:\n");
+    _helpers.Log("  Memory Cues:  [8-15]  (8 slots)");
+    _helpers.Log("Example valid configuration:");
     _helpers.Log("  CONFIG.positions.MIX_IN  = 0");
     _helpers.Log("  CONFIG.positions.DROP1   = 2");
     _helpers.Log("  CONFIG.positions.DROP2   = 6");
     _helpers.Log("  CONFIG.positions.HOT_EMRG = 7");
-    _helpers.Log("  CONFIG.positions.EMRG    = 8\n");
+    _helpers.Log("  CONFIG.positions.EMRG    = 8");
     _helpers.Log("After fixing CONFIG.positions and cueTypes / mixMarkers, run the script again.");
-    _helpers.Log("################################################################################\n");
+    _helpers.Log("################################################################################");
 
     return false;
   }
 
-  _helpers.Log("✅ CONFIG validation passed.\n");
+  _helpers.Log("✅ CONFIG validation passed.");
   return true;
 }
 
@@ -494,7 +494,7 @@ function validateReservedPositions() {
  * @param {Object} track - Track object
  */
 function logTrackMetadata(track) {
-  _helpers.Log("\n--- METADATA ---");
+  _helpers.Log("--- METADATA ---");
   _helpers.Log("Title: " + (track.title || "(none)"));
   _helpers.Log("Artist: " + (track.artist || "(none)"));
   _helpers.Log("Album: " + (track.albumTitle || "(none)"));
@@ -507,7 +507,7 @@ function logTrackMetadata(track) {
  * @param {Object} track - Track object
  */
 function logTrackTechnical(track) {
-  _helpers.Log("\n--- TECHNICAL ---");
+  _helpers.Log("--- TECHNICAL ---");
   _helpers.Log("BPM: " + (track.bpm || "(none)"));
   _helpers.Log("Duration: " + (track.duration ? track.duration.toFixed(2) + "s" : "(none)"));
   _helpers.Log("Sample Rate: " + (track.sampleRate || "(none)"));
@@ -518,7 +518,7 @@ function logTrackTechnical(track) {
  * @param {Object} track - Track object
  */
 function logCuepointSummary(track) {
-  _helpers.Log("\n--- CUEPOINTS SUMMARY ---");
+  _helpers.Log("--- CUEPOINTS SUMMARY ---");
   if (track.cuepoints && track.cuepoints.length > 0) {
     var hotCount = 0;
     var memoryCount = 0;
@@ -545,14 +545,19 @@ function logCuepointSummary(track) {
 function decodeImportSource(importSource) {
   // Based on Lexicon API documentation
   // -1 = Local/Manual, 0 = Rekordbox, 1 = Traktor, 2 = Serato, 3 = VirtualDJ, 4 = Engine DJ, 5 = djay
-  if (importSource === -1) return "Local/Manual";
-  if (importSource === 0) return "Rekordbox";
-  if (importSource === 1) return "Traktor";
-  if (importSource === 2) return "Serato";
-  if (importSource === 3) return "VirtualDJ";
-  if (importSource === 4) return "Engine DJ";
-  if (importSource === 5) return "djay";
-  return "Unknown (" + importSource + ")";
+  var numSource = parseInt(importSource, 10);
+  if (isNaN(numSource)) {
+    return "Unknown (" + importSource + ")";
+  }
+
+  if (numSource === -1) return "Local/Manual";
+  if (numSource === 0) return "Rekordbox";
+  if (numSource === 1) return "Traktor";
+  if (numSource === 2) return "Serato";
+  if (numSource === 3) return "VirtualDJ";
+  if (numSource === 4) return "Engine DJ";
+  if (numSource === 5) return "djay";
+  return "Unknown (" + numSource + ")";
 }
 
 /**
@@ -561,18 +566,21 @@ function decodeImportSource(importSource) {
  * @returns {string} Tag label or empty string if not found
  */
 function getTagLabel(tagId) {
-  // v2.0.7 FIX: Guard against vars not being defined
-  if (typeof vars === "undefined") return "";
-  if (!vars) return "";
-  if (!vars.customTags) return "";
+  // Guard against _vars/customTags not being available
+  if (typeof _vars === "undefined") { return "" }
+  if (!_vars || !_vars.customTags) { return "" }
 
-  for (var i = 0; i < vars.customTags.length; i++) {
-    if (vars.customTags[i] && vars.customTags[i].id === tagId) {
-      return vars.customTags[i].label || "";
+  for (var i = 0; i < _vars.customTags.length; i++) {
+    var tag = _vars.customTags[i]
+    if (tag && tag.id === tagId) {
+      return tag.label || ""
     }
   }
-  return "";
+  return ""
 }
+
+
+
 
 /**
  * Log complete track diagnostic data (all API fields)
@@ -581,7 +589,7 @@ function getTagLabel(tagId) {
  */
 function logFullTrackDiagnostic(track) {
   var sep = "================================================================================";
-  _helpers.Log("\n" + sep);
+  _helpers.Log(sep);
   _helpers.Log("FULL TRACK DIAGNOSTIC DATA");
   _helpers.Log(sep);
 
@@ -595,32 +603,36 @@ function logFullTrackDiagnostic(track) {
   logCuepointSummary(track);
 
   // File information
-  _helpers.Log("\n--- FILE INFO ---");
+  _helpers.Log("--- FILE INFO ---");
   _helpers.Log("File Path: " + (track.location || "(none)"));
   _helpers.Log("File Type: " + (track.fileType || "(none)"));
   _helpers.Log("File Size: " + (track.sizeBytes ? (track.sizeBytes / 1024 / 1024).toFixed(2) + " MB" : "(none)"));
   _helpers.Log("Date Added: " + (track.dateAdded || "(none)"));
   _helpers.Log("Date Modified: " + (track.dateModified || "(none)"));
-  _helpers.Log("Import Source: " + decodeImportSource(track.importSource));
+  var numSource = parseInt(track.importSource, 10);
+  var importSourceLabel = decodeImportSource(track.importSource);
+  _helpers.Log("Import Source: " + importSourceLabel + " (" + (isNaN(numSource) ? "unknown" : numSource) + ")");
+
+
 
   // Ratings and flags
-  _helpers.Log("\n--- RATINGS & FLAGS ---");
+  _helpers.Log("--- RATINGS & FLAGS ---");
   _helpers.Log("Rating: " + (track.rating !== undefined ? track.rating : "(none)"));
   _helpers.Log("Play Count: " + (track.playCount !== undefined ? track.playCount : "(none)"));
   _helpers.Log("Last Played: " + (track.lastPlayed || "(none)"));
   _helpers.Log("Color: " + (track.color || "(none)"));
 
-  // Tags - Enhanced to show labels (v2.0.6) with proper guards (v2.0.7)
-  _helpers.Log("\n--- TAGS ---");
-  if (track.tags && track.tags.length > 0) {
+    // Tags - Enhanced to show labels (v2.0.6) with proper guards (v2.0.7)
+    _helpers.Log("--- TAGS ---");
+    if (track.tags && track.tags.length > 0) {
     _helpers.Log("Tags: " + track.tags.length + " tag(s)");
     for (var i = 0; i < track.tags.length; i++) {
-      var tagId = track.tags[i];
-      var tagLabel = getTagLabel(tagId);
+      var tagId = track.tags[i]
+      var tagLabel = getTagLabel(tagId)
       if (tagLabel) {
-        _helpers.Log("  [" + i + "] Tag ID: " + tagId + " \"" + tagLabel + "\"");
+        _helpers.Log("  [" + i + "] Tag ID: " + tagId + ' "' + tagLabel + '"')
       } else {
-        _helpers.Log("  [" + i + "] Tag ID: " + tagId);
+        _helpers.Log("  [" + i + "] Tag ID: " + tagId)
       }
     }
   } else {
@@ -628,13 +640,13 @@ function logFullTrackDiagnostic(track) {
   }
 
   // Platform data - Enhanced to include Serato and djay (v2.0.6)
-  _helpers.Log("\n--- PLATFORM DATA ---");
+  _helpers.Log("--- PLATFORM DATA ---");
   if (track.data) {
     _helpers.Log("Data Object: Present");
 
     // Rekordbox
     if (track.data.rekordbox) {
-      _helpers.Log("\n  Rekordbox Data:");
+      _helpers.Log("  Rekordbox Data:");
       for (var key in track.data.rekordbox) {
         if (track.data.rekordbox.hasOwnProperty(key)) {
           _helpers.Log("    " + key + ": " + JSON.stringify(track.data.rekordbox[key]));
@@ -644,7 +656,7 @@ function logFullTrackDiagnostic(track) {
 
     // Serato
     if (track.data.serato) {
-      _helpers.Log("\n  Serato Data:");
+      _helpers.Log("  Serato Data:");
       for (var key in track.data.serato) {
         if (track.data.serato.hasOwnProperty(key)) {
           _helpers.Log("    " + key + ": " + JSON.stringify(track.data.serato[key]));
@@ -654,7 +666,7 @@ function logFullTrackDiagnostic(track) {
 
     // Traktor
     if (track.data.traktor) {
-      _helpers.Log("\n  Traktor Data:");
+      _helpers.Log("  Traktor Data:");
       for (var key in track.data.traktor) {
         if (track.data.traktor.hasOwnProperty(key)) {
           _helpers.Log("    " + key + ": " + JSON.stringify(track.data.traktor[key]));
@@ -664,7 +676,7 @@ function logFullTrackDiagnostic(track) {
 
     // VirtualDJ
     if (track.data.virtualdj) {
-      _helpers.Log("\n  VirtualDJ Data:");
+      _helpers.Log("  VirtualDJ Data:");
       for (var key in track.data.virtualdj) {
         if (track.data.virtualdj.hasOwnProperty(key)) {
           _helpers.Log("    " + key + ": " + JSON.stringify(track.data.virtualdj[key]));
@@ -674,7 +686,7 @@ function logFullTrackDiagnostic(track) {
 
     // djay (if available)
     if (track.data.djay) {
-      _helpers.Log("\n  djay Data:");
+      _helpers.Log("  djay Data:");
       for (var key in track.data.djay) {
         if (track.data.djay.hasOwnProperty(key)) {
           _helpers.Log("    " + key + ": " + JSON.stringify(track.data.djay[key]));
@@ -684,7 +696,7 @@ function logFullTrackDiagnostic(track) {
 
     // Engine DJ (if available)
     if (track.data.enginedj) {
-      _helpers.Log("\n  Engine DJ Data:");
+      _helpers.Log("  Engine DJ Data:");
       for (var key in track.data.enginedj) {
         if (track.data.enginedj.hasOwnProperty(key)) {
           _helpers.Log("    " + key + ": " + JSON.stringify(track.data.enginedj[key]));
@@ -695,7 +707,7 @@ function logFullTrackDiagnostic(track) {
     _helpers.Log("Platform Data: (none)");
   }
 
-  _helpers.Log(sep + "\n");
+  _helpers.Log(sep);
 }
 
 
@@ -1152,17 +1164,17 @@ function logCueDetails(cue, index, prefix) {
  */
 function logDiagnostic(track, title) {
   var sep = "================================================================================";
-  _helpers.Log("\n" + sep);
+  _helpers.Log(sep);
   _helpers.Log(title);
   _helpers.Log(sep);
   _helpers.Log("Track: \"" + track.artist + " - " + track.title + "\"");
-  _helpers.Log("Total cuepoints: " + track.cuepoints.length + "\n");
+  _helpers.Log("Total cuepoints: " + track.cuepoints.length);
   for (var i = 0; i < track.cuepoints.length; i++) {
     if (track.cuepoints[i]) {  // ✅ guard against null AND undefined
       logCueDetails(track.cuepoints[i], i, "  ")
     }
   }
-  _helpers.Log(sep + "\n");
+  _helpers.Log(sep);
 }
 
 
@@ -1804,20 +1816,20 @@ function evaluateTrackCompleteness(cues) {
 // ============================================================================
 
 
-
+_helpers.Log("\n\n\n");  // prints three blank lines to the log file for readability to help indicate where processing starts
 var headerSep = "################################################################################";
-_helpers.Log("\n" + headerSep);
+_helpers.Log(headerSep);
 _helpers.Log("### SET REKORDBOX CUEPOINT TEMPLATE " + PLUGIN_VERSION +  " - START");
 _helpers.Log(headerSep);
 
 // ===== VALIDATE CONFIGURATION =====
-_helpers.Log("\nValidating CONFIG...");
+_helpers.Log("Validating CONFIG...");
 if (!validateReservedPositions()) {
-  _helpers.Log("\n❌ CONFIG validation failed. Fix errors above and try again.");
+  _helpers.Log("❌ CONFIG validation failed. Fix errors above and try again.");
   return;
 }
 
-_helpers.Log("Processing " + _vars.tracksSelected.length + " track(s)...\n");
+_helpers.Log("Processing " + _vars.tracksSelected.length + " track(s)...");
 
 
 
@@ -1827,7 +1839,7 @@ var tracksSkipped = 0;
 for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++) {
   var track = _vars.tracksSelected[trackIndex];
   var trackSep = "================================================================================";
-  _helpers.Log("\n\n" + trackSep);
+  _helpers.Log(trackSep);
   _helpers.Log("PROCESSING TRACK: \"" + track.artist + " - " + track.title + "\"");
   _helpers.Log(trackSep);
   
@@ -1865,7 +1877,7 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
   // ============================================================================
   // PHASE 1: LEGACY MEMORY FORMAT MIGRATION
   // ============================================================================
-  _helpers.Log("\n--- PHASE 1: LEGACY MEMORY FORMAT MIGRATION ---");
+  _helpers.Log("--- PHASE 1: LEGACY MEMORY FORMAT MIGRATION ---");
   
   // ===== PHASE 1: VALIDATE FOR DUPLICATE CUES (FIX #2) =====
   var seenNames = {};
@@ -1894,7 +1906,7 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
 
   // Report duplicates with positions for user debugging
   if (duplicates.length > 0) {
-    _helpers.Log("\n⚠️  WARNING: Duplicate cue names detected:");
+    _helpers.Log("⚠️  WARNING: Duplicate cue names detected:");
     for (var i = 0; i < duplicates.length; i++) {
       var dupName = duplicates[i];
       var positions = cueIndexMap[dupName];
@@ -1905,7 +1917,7 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
       }
       _helpers.Log("  - \"" + dupName + "\" appears at positions: " + posStr);
     }
-    _helpers.Log("  Recommendation: Rename cues to have unique names before processing.\n");
+    _helpers.Log("  Recommendation: Rename cues to have unique names before processing.");
   }
 
   if (CONFIG.legacyMemoryFormat) {
@@ -1930,7 +1942,7 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
   }
   
   // Rekordbox color normalization
-  _helpers.Log("\n--- CDJ-COMPATIBLE COLOR NORMALIZATION ---");
+  _helpers.Log("--- CDJ-COMPATIBLE COLOR NORMALIZATION ---");
   for (var i = 0; i < cues.length; i++) {
     if (cues[i]) {  // ← Add this guard
     normalizeColor(cues[i], i, changes);
@@ -1941,7 +1953,7 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
   // PHASE 2: BLANK DROP DETECTION
   // ============================================================================
   // --- PHASE 2: BLANK DROP DETECTION ---
-_helpers.Log("\n--- PHASE 2: BLANK DROP DETECTION ---")
+_helpers.Log("--- PHASE 2: BLANK DROP DETECTION ---")
 var blankDropProcessed = false
 
 if (CONFIG.blankDropDetection.enabled && cues.length >= 4 && !blankDropProcessed) {
@@ -2030,76 +2042,76 @@ if (CONFIG.blankDropDetection.enabled && cues.length >= 4 && !blankDropProcessed
 }
 
   
-  // ============================================================================
-  // PHASE 3: NAME/COLOR NORMALIZATION
-  // ============================================================================
-_helpers.Log("\n--- PHASE 3 NAME/COLOR NORMALIZATION ---")
+ // ============================================================================
+// PHASE 3: NAME/COLOR NORMALIZATION
+// ============================================================================
+_helpers.Log("--- PHASE 3 NAME/COLOR NORMALIZATION ---");
 
 for (var i = 0; i < cues.length; i++) {
-  var cue = cues[i]
+  var cue = cues[i];
 
   if (!cue) {
-    _helpers.Log("Skipping invalid cue at position " + i)
+    _helpers.Log("Skipping invalid cue at position " + i);
   } else {
-    var name = cue.name || ""
+    var name = cue.name || "";
 
     if (!isLoop(cue)) {
-      var normalizedName = getNormalizedCueName(name)
+      var normalizedName = getNormalizedCueName(name);
+      var targetName = normalizedName !== null ? normalizedName : name;
 
-      if (normalizedName !== null) {
-        var targetName = normalizedName
-        var shouldBeMemory = shouldBeMemoryCue(normalizedName)
+      // Determine if cue should be memory based on format, not just template
+      var shouldBeMemory = hasMemoryFormat(cue.name);
 
-        // Only compute a target color if config provides one
-        var targetColor = cue.color || ""
-        var targetLexiconColor = getExpectedColor(normalizedName)
+      // Only compute a target color if config provides one
+      var targetColor = cue.color || "";
+      var targetLexiconColor = getExpectedColor(normalizedName);
 
-        if (targetLexiconColor) {
-          var targetRekordboxColorMap = normalizeToCompatibleColor(targetLexiconColor, shouldBeMemory)
-          targetColor = targetRekordboxColorMap.compatibleColor
+      if (targetLexiconColor) {
+        var targetRekordboxColorMap = normalizeToCompatibleColor(targetLexiconColor, shouldBeMemory);
+        targetColor = targetRekordboxColorMap.compatibleColor;
+      }
+
+      var needsUpdate = false;
+      if (cue.name !== targetName) { needsUpdate = true; }
+      if (cue.color !== targetColor) { needsUpdate = true; }
+      if (isMemoryCue(cue) !== shouldBeMemory) { needsUpdate = true; }
+
+      if (needsUpdate) {
+        var oldName = cue.name || "";
+        var oldColor = cue.color || "";
+        var changeDetails = [];
+
+        if (cue.name !== targetName) {
+          cue.name = targetName;
+          changeDetails.push("name " + oldName + " -> " + targetName);
         }
 
-        var needsUpdate = false
-        if (cue.name !== targetName) { needsUpdate = true }
-        if (cue.color !== targetColor) { needsUpdate = true }
-        if (isMemoryCue(cue) !== shouldBeMemory) { needsUpdate = true }
-
-        if (needsUpdate) {
-          var oldName = cue.name || ""
-          var oldColor = cue.color || ""
-          var changeDetails = []
-
-          if (cue.name !== targetName) {
-            cue.name = targetName
-            changeDetails.push("name " + oldName + " -> " + targetName)
-          }
-
-          if (cue.color !== targetColor) {
-            cue.color = targetColor
-            changeDetails.push("color " + oldColor + " -> " + targetColor)
-          }
-
-          if (shouldBeMemory && !isMemoryCue(cue)) {
-            setMemoryCue(cue)
-            changeDetails.push("changed to memory cue")
-          } else if (!shouldBeMemory && isMemoryCue(cue)) {
-            clearMemoryCue(cue)
-            changeDetails.push("changed to hot cue")
-          }
-
-          var changeLog = "Cue[" + i + "] " + (cue.name || "(unnamed)") + ": " + changeDetails.join(", ")
-          changes.push(changeLog)
-          _helpers.Log("Updated: " + changeLog)
+        if (cue.color !== targetColor) {
+          cue.color = targetColor;
+          changeDetails.push("color " + oldColor + " -> " + targetColor);
         }
+
+        if (shouldBeMemory && !isMemoryCue(cue)) {
+          setMemoryCue(cue);
+          changeDetails.push("changed to memory cue");
+        } else if (!shouldBeMemory && isMemoryCue(cue)) {
+          clearMemoryCue(cue);
+          changeDetails.push("changed to hot cue");
+        }
+
+        var changeLog = "Cue[" + i + "] " + (cue.name || "(unnamed)") + ": " + changeDetails.join(", ");
+        changes.push(changeLog);
+        _helpers.Log("Updated: " + changeLog);
       }
     }
   }
 }
 
+
   // ============================================================================
   // PHASE 4: LOOP HANDLING & ACTIVE LOOP MANAGEMENT
   // ============================================================================
-  _helpers.Log("\n--- PHASE 4: LOOP HANDLING & ACTIVE LOOP MANAGEMENT ---")
+  _helpers.Log("--- PHASE 4: LOOP HANDLING & ACTIVE LOOP MANAGEMENT ---")
   
   var existingActiveMemoryLoop = null
   var emrgLoop = null
@@ -2197,7 +2209,7 @@ for (var i = 0; i < cues.length; i++) {
   // PRODUCES: Sorted cuepoints with correct positions/types
   // CONSUMED BY: Phase 6 (Template Evaluation) - MUST complete first
   
-  _helpers.Log("\n--- PHASE 5: POSITION SORTING ---")
+  _helpers.Log("--- PHASE 5: POSITION SORTING ---")
 
 var mixInCue = null
 var mixOutCue = null
@@ -2594,7 +2606,7 @@ if (missingCues.length > 0) {
 
   logDiagnostic(track, "AFTER POSITION ASSIGNMENT");
   
-  _helpers.Log("\n--- CHANGES SUMMARY ---");
+  _helpers.Log("--- CHANGES SUMMARY ---");
   if (changes.length > 0) {
     for (var i = 0; i < changes.length; i++) {
       _helpers.Log("  " + changes[i]);
@@ -2612,7 +2624,7 @@ if (missingCues.length > 0) {
   //   - Expects: Colors already mapped to Rekordbox format
 
   if (!hadError) {
-    _helpers.Log("\n--- PHASE 6: TEMPLATE EVALUATION ---")
+    _helpers.Log("--- PHASE 6: TEMPLATE EVALUATION ---")
 
     var evaluation = null;
 
@@ -2664,13 +2676,13 @@ if (missingCues.length > 0) {
 
       // Status is based on ALL enabled/required cues (your intended logic)
       if (evaluation.allPresent) {
-        _helpers.Log("\n✓ Template Status: COMPLETE")
+        _helpers.Log("✓ Template Status: COMPLETE")
         setTrackCustomTag(track, "complete")
       } else if (evaluation.mostPresent) {
-        _helpers.Log("\n⚠ Template Status: PARTIAL")
+        _helpers.Log("⚠ Template Status: PARTIAL")
         setTrackCustomTag(track, "partial")
       } else {
-        _helpers.Log("\n✗ Template Status: ERROR (below " + (CONFIG.templateEvaluation.partialThreshold * 100) + "% threshold)")
+        _helpers.Log("✗ Template Status: ERROR (below " + (CONFIG.templateEvaluation.partialThreshold * 100) + "% threshold)")
         setTrackCustomTag(track, "error")
       }
     }
@@ -2685,9 +2697,9 @@ if (missingCues.length > 0) {
 }
 
 
-_helpers.Log("\n\n" + headerSep);
+_helpers.Log(headerSep);
 _helpers.Log("### SET REKORDBOX CUEPOINT TEMPLATE " + PLUGIN_VERSION +  " - COMPLETE");
 _helpers.Log(headerSep);
 _helpers.Log("✓ Updated: " + tracksUpdated);
 _helpers.Log("✗ Skipped: " + tracksSkipped);
-_helpers.Log(headerSep + "\n");
+_helpers.Log(headerSep);
