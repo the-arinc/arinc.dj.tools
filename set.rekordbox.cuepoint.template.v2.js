@@ -41,112 +41,137 @@
  * ============================================================================
  */
 // Version of plugin to ensure running latest for diagnostic purposes in the logfile.
-const PLUGIN_VERSION = "v2.1.0";
+const PLUGIN_VERSION = "v2.1.1";
 
 const typeMap = {"1": "Normal cue", "2": "Fade-in", "3": "Fade-out", "4": "Load marker", "5": "Loop"};
 
 // ============================================================================
-// USER CONFIGURATION FROM config.json
+// USER CONFIGURATION FROM _settings (GLOBAL VARIABLES)
 // ============================================================================
 
-// Read user settings from config
-var memoryFormatMode = config.settings["Memory Cue Format"] || "prefix";
-var memoryFormatPrefix = config.settings["Memory Cue Prefix"] || "'";
-var memoryFormatSuffix = config.settings["Memory Cue Suffix"] || "'";
-var memoryFormatWrapStart = config.settings["Memory Cue Wrapper Start"] || "|";
-var memoryFormatWrapEnd = config.settings["Memory Cue Wrapper End"] || "|";
-var templatePartialThreshold = parseFloat(config.settings["Template Completion Threshold"]) || 0.7;
-var customTagCategory = config.settings["Custom Tag Category"] || "Lexicon";
-var customTagComplete = config.settings["Complete Template Tag"] || "LXC Cue Complete";
-var customTagPartial = config.settings["Partial Template Tag"] || "LXC Cue Partial";
-var customTagError = config.settings["Error Template Tag"] || "LXC Cue Error";
-var genericLoopColor = config.settings["Loop Default Color"] || "orange";
-var timingToleranceMs = parseInt(config.settings["Timing Tolerance (ms)"]) || 2;
-var minus32Enabled = config.settings["Enable Minus 32 Cues"] === "true";
-var minus32Prefix = config.settings["Minus 32 Prefix"] || "-32";
-var minus32IsMemory = config.settings["Minus 32 Cues Are Memory"] === "true";
-var blankDropDetectionEnabled = config.settings["Enable Blank Drop Detection"] === "true";
-var blankDropColorPattern = (config.settings["Blank Drop Color Pattern"] || "violet, purple, violet_light, green, lime").split(",").map(function(s) { return s.trim() });
+var memoryFormatMode;
+var memoryFormatPrefix;
+var memoryFormatSuffix;
+var memoryFormatWrapStart;
+var memoryFormatWrapEnd;
+var templatePartialThreshold;
+var customTagCategory;
+var customTagComplete;
+var customTagPartial;
+var customTagError;
+var genericLoopColor;
+var timingToleranceMs;
+var minus32Enabled;
+var minus32Prefix;
+var minus32IsMemory;
+var blankDropDetectionEnabled;
+var blankDropColorPattern;
+var cueTypes;
+var mixMarkers;
 
-// Cue types
-var cueTypes = {
-  DROP1: {
-    enabled: config.settings["Drop 1 Enabled"] !== "false",
-    name: config.settings["Drop 1 Cue Name"] || "D1",
-    isMemory: config.settings["Drop 1 Cue Is Memory"] === "true",
-    color: config.settings["Drop 1 Cue Color"] || "green",
-    reservedPosition: parseInt(config.settings["Drop 1 Cue Position"]) || 2,
-    aliases: (config.settings["Drop 1 Cue Aliases"] || "drop 1,drop1").split(",").map(function(s) { return s.trim() })
-  },
-  DROP2: {
-    enabled: config.settings["Drop 2 Enabled"] !== "false",
-    name: config.settings["Drop 2 Cue Name"] || "D2",
-    isMemory: config.settings["Drop 2 Cue Is Memory"] === "true",
-    color: config.settings["Drop 2 Cue Color"] || "yellow",
-    reservedPosition: parseInt(config.settings["Drop 2 Cue Position"]) || 6,
-    aliases: (config.settings["Drop 2 Cue Aliases"] || "drop 2,drop2").split(",").map(function(s) { return s.trim() })
-  },
-  INTRO: {
-    enabled: config.settings["Intro Enabled"] !== "false",
-    name: config.settings["Intro Cue Name"] || "INTRO",
-    isMemory: config.settings["Intro Cue Is Memory"] === "true",
-    color: config.settings["Intro Cue Color"] || "blue",
-    aliases: (config.settings["Intro Cue Aliases"] || "start,start cue").split(",").map(function(s) { return s.trim() })
-  },
-  BREAKDOWN: {
-    enabled: config.settings["Breakdown Enabled"] !== "false",
-    name: config.settings["Breakdown Cue Name"] || "BRKD",
-    isMemory: config.settings["Breakdown Cue Is Memory"] === "true",
-    color: config.settings["Breakdown Cue Color"] || "violet",
-    aliases: (config.settings["Breakdown Cue Aliases"] || "breakdown,break").split(",").map(function(s) { return s.trim() })
-  },
-  END: {
-    enabled: config.settings["End Enabled"] !== "false",
-    name: config.settings["End Cue Name"] || "END",
-    isMemory: config.settings["End Cue Is Memory"] === "true",
-    color: config.settings["End Cue Color"] || "red",
-    aliases: (config.settings["End Cue Aliases"] || "outro,end / fade-out,end/fade-out").split(",").map(function(s) { return s.trim() })
-  },
-  EMERGENCY: {
-    enabled: config.settings["Emergency Enabled"] !== "false",
-    name: config.settings["Emergency Cue Name"] || "EMRG",
-    isMemory: config.settings["Emergency Cue Is Memory"] === "true",
-    color: config.settings["Emergency Cue Color"] || "orange",
-    isLoop: config.settings["Emergency Cue Is Loop"] === "true",
-    reservedPosition: parseInt(config.settings["Emergency Cue Position"]) || 8,
-    aliases: (config.settings["Emergency Cue Aliases"] || "emergency,end loop").split(",").map(function(s) { return s.trim() })
-  },
-  HOT_EMERGENCY: {
-    enabled: config.settings["Hot Emergency Enabled"] !== "false",
-    name: config.settings["Hot Emergency Cue Name"] || "HOT EMRG",
-    isMemory: config.settings["Hot Emergency Cue Is Memory"] === "true",
-    color: config.settings["Hot Emergency Cue Color"] || "orange",
-    isLoop: config.settings["Hot Emergency Cue Is Loop"] === "true",
-    reservedPosition: parseInt(config.settings["Hot Emergency Cue Position"]) || 7
-  }
-};
+// ============================================================================
+// LOAD USER CONFIGURATION
+// ============================================================================
+/**
+ * Load all user settings from _settings into global variables
+ */
+function loadUserConfig() {
+  memoryFormatMode = _settings["Memory Cue Format"] || "prefix";
+  memoryFormatPrefix = _settings["Memory Cue Prefix"] || "'";
+  memoryFormatSuffix = _settings["Memory Cue Suffix"] || "'";
+  memoryFormatWrapStart = _settings["Memory Cue Wrapper Start"] || "|";
+  memoryFormatWrapEnd = _settings["Memory Cue Wrapper End"] || "|";
+  templatePartialThreshold = parseFloat(_settings["Template Completion Threshold"]) || 0.7;
+  customTagCategory = _settings["Custom Tag Category"] || "Lexicon";
+  customTagComplete = _settings["Complete Template Tag"] || "LXC Cue Complete";
+  customTagPartial = _settings["Partial Template Tag"] || "LXC Cue Partial";
+  customTagError = _settings["Error Template Tag"] || "LXC Cue Error";
+  genericLoopColor = _settings["Loop Default Color"] || "orange";
+  timingToleranceMs = parseInt(_settings["Timing Tolerance (ms)"]) || 2;
+  minus32Enabled = _settings["Enable Minus 32 Cues"] === "true";
+  minus32Prefix = _settings["Minus 32 Prefix"] || "-32";
+  minus32IsMemory = _settings["Minus 32 Cues Are Memory"] === "true";
+  blankDropDetectionEnabled = _settings["Enable Blank Drop Detection"] === "true";
+  blankDropColorPattern = (_settings["Blank Drop Color Pattern"] || "violet, purple, violet_light, green, lime").split(",").map(function(s) { return s.trim() });
 
-// Mix markers
-var mixMarkers = {
-  IN: {
-    enabled: config.settings["Mix In Enabled"] !== "false",
-    required: config.settings["Mix In Required"] === "true",
-    name: config.settings["Mix In Cue Name"] || "MIX >",
-    aliases: (config.settings["Mix In Cue Aliases"] || "MIX IN").split(",").map(function(s) { return s.trim() }),
-    isMemory: config.settings["Mix In Cue Is Memory"] === "true",
-    color: config.settings["Mix In Cue Color"] || "aqua",
-    reservedPosition: parseInt(config.settings["Mix In Cue Position"]) || 0
-  },
-  OUT: {
-    enabled: config.settings["Mix Out Enabled"] !== "false",
-    required: config.settings["Mix Out Required"] === "true",
-    name: config.settings["Mix Out Cue Name"] || "MIX <",
-    aliases: (config.settings["Mix Out Cue Aliases"] || "MIX OUT").split(",").map(function(s) { return s.trim() }),
-    isMemory: config.settings["Mix Out Cue Is Memory"] === "true",
-    color: config.settings["Mix Out Cue Color"] || "magenta",
-    reservedPosition: parseInt(config.settings["Mix Out Cue Position"]) || 1
-  }
-};
+  cueTypes = {
+    DROP1: {
+      enabled: _settings["Drop 1 Enabled"] !== "false",
+      name: _settings["Drop 1 Cue Name"] || "D1",
+      isMemory: _settings["Drop 1 Cue Is Memory"] === "true",
+      color: _settings["Drop 1 Cue Color"] || "green",
+      reservedPosition: parseInt(_settings["Drop 1 Cue Position"]) || 2,
+      aliases: (_settings["Drop 1 Cue Aliases"] || "drop 1,drop1").split(",").map(function(s) { return s.trim() })
+    },
+    DROP2: {
+      enabled: _settings["Drop 2 Enabled"] !== "false",
+      name: _settings["Drop 2 Cue Name"] || "D2",
+      isMemory: _settings["Drop 2 Cue Is Memory"] === "true",
+      color: _settings["Drop 2 Cue Color"] || "yellow",
+      reservedPosition: parseInt(_settings["Drop 2 Cue Position"]) || 6,
+      aliases: (_settings["Drop 2 Cue Aliases"] || "drop 2,drop2").split(",").map(function(s) { return s.trim() })
+    },
+    INTRO: {
+      enabled: _settings["Intro Enabled"] !== "false",
+      name: _settings["Intro Cue Name"] || "INTRO",
+      isMemory: _settings["Intro Cue Is Memory"] === "true",
+      color: _settings["Intro Cue Color"] || "blue",
+      aliases: (_settings["Intro Cue Aliases"] || "start,start cue").split(",").map(function(s) { return s.trim() })
+    },
+    BREAKDOWN: {
+      enabled: _settings["Breakdown Enabled"] !== "false",
+      name: _settings["Breakdown Cue Name"] || "BRKD",
+      isMemory: _settings["Breakdown Cue Is Memory"] === "true",
+      color: _settings["Breakdown Cue Color"] || "violet",
+      aliases: (_settings["Breakdown Cue Aliases"] || "breakdown,break").split(",").map(function(s) { return s.trim() })
+    },
+    END: {
+      enabled: _settings["End Enabled"] !== "false",
+      name: _settings["End Cue Name"] || "END",
+      isMemory: _settings["End Cue Is Memory"] === "true",
+      color: _settings["End Cue Color"] || "red",
+      aliases: (_settings["End Cue Aliases"] || "outro,end / fade-out,end/fade-out").split(",").map(function(s) { return s.trim() })
+    },
+    EMERGENCY: {
+      enabled: _settings["Emergency Enabled"] !== "false",
+      name: _settings["Emergency Cue Name"] || "EMRG",
+      isMemory: _settings["Emergency Cue Is Memory"] === "true",
+      color: _settings["Emergency Cue Color"] || "orange",
+      isLoop: _settings["Emergency Cue Is Loop"] === "true",
+      reservedPosition: parseInt(_settings["Emergency Cue Position"]) || 8,
+      aliases: (_settings["Emergency Cue Aliases"] || "emergency,end loop").split(",").map(function(s) { return s.trim() })
+    },
+    HOT_EMERGENCY: {
+      enabled: _settings["Hot Emergency Enabled"] !== "false",
+      name: _settings["Hot Emergency Cue Name"] || "HOT EMRG",
+      isMemory: _settings["Hot Emergency Cue Is Memory"] === "true",
+      color: _settings["Hot Emergency Cue Color"] || "orange",
+      isLoop: _settings["Hot Emergency Cue Is Loop"] === "true",
+      reservedPosition: parseInt(_settings["Hot Emergency Cue Position"]) || 7
+    }
+  };
+
+  mixMarkers = {
+    IN: {
+      enabled: _settings["Mix In Enabled"] !== "false",
+      required: _settings["Mix In Required"] === "true",
+      name: _settings["Mix In Cue Name"] || "MIX >",
+      aliases: (_settings["Mix In Cue Aliases"] || "MIX IN").split(",").map(function(s) { return s.trim() }),
+      isMemory: _settings["Mix In Cue Is Memory"] === "true",
+      color: _settings["Mix In Cue Color"] || "aqua",
+      reservedPosition: parseInt(_settings["Mix In Cue Position"]) || 0
+    },
+    OUT: {
+      enabled: _settings["Mix Out Enabled"] !== "false",
+      required: _settings["Mix Out Required"] === "true",
+      name: _settings["Mix Out Cue Name"] || "MIX <",
+      aliases: (_settings["Mix Out Cue Aliases"] || "MIX OUT").split(",").map(function(s) { return s.trim() }),
+      isMemory: _settings["Mix Out Cue Is Memory"] === "true",
+      color: _settings["Mix Out Cue Color"] || "magenta",
+      reservedPosition: parseInt(_settings["Mix Out Cue Position"]) || 1
+    }
+  };
+}
 
 
 // ============================================================================
@@ -329,7 +354,6 @@ function normalizeColor(cue, index, changes) {
 
   return false;
 }
-
 
 
 
@@ -731,7 +755,7 @@ function stripMemoryFormat(name) {
   if (!name) return "";
   
   // Try current format first
-  var baseName = extractFromFormat(name, CONFIG.memoryFormat);
+  var baseName = extractFromFormat(name, { mode: memoryFormatMode, prefix: memoryFormatPrefix, suffix: memoryFormatSuffix, wrapStart: memoryFormatWrapStart, wrapEnd: memoryFormatWrapEnd });
   if (baseName !== null) return baseName;
   
   // Try legacy format if defined
@@ -749,7 +773,7 @@ function stripMemoryFormat(name) {
  * @returns {boolean} True if formatted with current format
  */
 function hasMemoryFormat(name) {
-  return extractFromFormat(name, CONFIG.memoryFormat) !== null;
+  return extractFromFormat(name, { mode: memoryFormatMode, prefix: memoryFormatPrefix, suffix: memoryFormatSuffix, wrapStart: memoryFormatWrapStart, wrapEnd: memoryFormatWrapEnd }) !== null;
 }
 
 
@@ -1421,7 +1445,7 @@ function findCustomTag(tagLabel, categoryLabel) {
 
 /**
  * Set custom tag on track, replacing any previous status tag
- * Uses configurable tag labels from CONFIG.customTags
+ * Uses configurable tag labels from { categoryName: customTagCategory, complete: customTagComplete, partial: customTagPartial, error: customTagError }
  * @param {Object} track - Track object
  * @param {string} tagType - Tag type: "complete", "partial", or "error"
  */
@@ -1751,6 +1775,14 @@ _helpers.Log("### SET REKORDBOX CUEPOINT TEMPLATE " + PLUGIN_VERSION +  " - STAR
 _helpers.Log(headerSep);
 
 // ===== VALIDATE CONFIGURATION =====
+
+// ============================================================================
+// MAIN EXECUTION
+// ============================================================================
+
+// Load user configuration from _settings
+loadUserConfig();
+
 _helpers.Log("Validating CONFIG...");
 if (!validateReservedPositions()) {
   _helpers.Log("❌ CONFIG validation failed. Fix errors above and try again.");
