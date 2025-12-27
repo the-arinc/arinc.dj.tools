@@ -1,5 +1,5 @@
 /**
- * Set Rekordbox Cuepoint Template v2.0
+ * Set Rekordbox Cuepoint Template v2.0.1
  * ============================================================================
  * Standardizes DJ track cuepoints for CDJ2000NXS2+ workflow with Rekordbox integration
  * 
@@ -38,15 +38,10 @@
  *   - NON-DESTRUCTIVE: Never deletes/moves existing cues without user action
  *   - PHASES: 1→2→3→4→5→6
  * 
- * FIXES APPLIED (v2.0 Final):
- *   ✅ FIX #1: Mix Marker Color Application (CRITICAL)
- *   ✅ FIX #2: Duplicate Cue Name Validation (CRITICAL)
- *   ✅ FIX #3: Magic Numbers → CONFIG.positions (HIGH)
- *   ✅ FIX #4: Error Recovery Messaging (MEDIUM)
- *   ✅ FIX #5: Refactored logFullTrackDiagnostic() (MEDIUM)
- *   ✅ FIX #6: Phase Coupling Documentation (MEDIUM)
  * ============================================================================
  */
+// Version of plugin to ensure running latest for diagnostic purposes in the logfile.
+const PLUGIN_VERSION = "v2.0.4";
 
 const typeMap = {"1": "Normal cue", "2": "Fade-in", "3": "Fade-out", "4": "Load marker", "5": "Loop"};
 
@@ -305,21 +300,29 @@ const CONFIG = {
   
   // ========== MIX MARKERS ==========
   mixMarkers: {
-    IN: {
-      enabled: true,         // Set false to disable MIX IN marker
-      name: "MIX >",
-      isMemory: false,       // Usually hot cue (set true to make memory)
-      color: "aqua",         // Lexicon color - will be mapped to Rekordbox
-      reservedPosition: CUE_POSITIONS.MIX_IN
-    },
-    OUT: {
-      enabled: true,         // Set false to disable MIX OUT marker
-      name: "MIX <",
-      isMemory: false,       // Usually hot cue (set true to make memory)
-      color: "magenta",      // Lexicon color - will be mapped to Rekordbox
-      reservedPosition: CUE_POSITIONS.MIX_OUT
-    }
+  // MIX MARKERS ARE HOT-ONLY performance markers.
+  // They may be either a Hot Cue OR a Hot Loop (type is NOT enforced), but they must never be memory.
+  // Recognition supports canonical name + aliases; enforcement renames to canonical and enforces the configured color.
+  IN: {
+    enabled: true,
+    required: false,       // Optional by default; set true to include in template evaluation
+    name: "MIX >",
+    aliases: ["MIX IN"],
+    isMemory: false,       // MUST remain false (hot-only). Kept for backward compatibility.
+    color: "aqua",
+    reservedPosition: CUE_POSITIONS.MIX_IN
   },
+  OUT: {
+    enabled: true,
+    required: false,       // Optional by default; set true to include in template evaluation
+    name: "MIX <",
+    aliases: ["MIX OUT"],
+    isMemory: false,       // MUST remain false (hot-only). Kept for backward compatibility.
+    color: "magenta",
+    reservedPosition: CUE_POSITIONS.MIX_OUT
+  }
+},
+
   
   // ========== BLANK DROP DETECTION ==========
   blankDropDetection: {
@@ -422,11 +425,10 @@ function applyRekordboxColor(cue, index, changes) {
     
     // Check if this was a memory cue using a hot-cue-only color
     var validMemoryColors = REKORDBOX_COLORS.memory;
-    var isHotCueColor = true;
+    var isHotCueColor = true
     for (var i = 0; i < validMemoryColors.length; i++) {
       if (oldColor.toLowerCase() === validMemoryColors[i].toLowerCase()) {
-        isHotCueColor = false;
-        break;
+        isHotCueColor = false
       }
     }
     
@@ -845,6 +847,37 @@ function getMinus32Config(cueTypeKey) {
 }
 
 
+// ============================================================================
+// NULL GUARD HELPER FUNCTIONS (v2.0.1 FIXES)
+// ============================================================================
+
+/**
+ * Get normalized EMERGENCY cue name safely
+ * Guards against CONFIG.cueTypes.EMERGENCY being disabled or undefined
+ * Prevents crashes when EMERGENCY cue type is disabled in CONFIG
+ * @returns {string} Normalized EMERGENCY name or empty string if disabled
+ */
+function getNormalizedEmergencyName() {
+  if (!CONFIG.cueTypes.EMERGENCY || !CONFIG.cueTypes.EMERGENCY.enabled) {
+    return "";
+  }
+  return normalize(CONFIG.cueTypes.EMERGENCY.name);
+}
+
+/**
+ * Check if a normalized cue name is an EMERGENCY cue
+ * Handles both configured name and hardcoded fallback strings ("emrg", "emergency")
+ * Safe for use when EMERGENCY is disabled
+ * @param {string} normalizedName - Already-normalized cue name
+ * @returns {boolean} True if this is an EMERGENCY cue
+ */
+function isEmergencyCue(normalizedName) {
+  var normalizedEmrgName = getNormalizedEmergencyName();
+  return (normalizedEmrgName && normalizedName === normalizedEmrgName) ||
+         normalizedName.indexOf("emrg") !== -1 ||
+         normalizedName.indexOf("emergency") !== -1;
+}
+
 
 // ============================================================================
 // CUE TYPE DETECTION
@@ -858,10 +891,23 @@ function getMinus32Config(cueTypeKey) {
  * @returns {boolean} True if memory cue
  */
 function isMemoryCue(cue) {
-  if (!cue || !cue.data) return false;
-  if (!cue.data.rekordbox) return false;
-  if (cue.data.rekordbox.originalNum === undefined) return false;
-  return cue.data.rekordbox.originalNum === -1;
+  if (!cue) {
+    return false
+  }
+
+  if (!cue.data) {
+    return false
+  }
+
+  if (!cue.data.rekordbox) {
+    return false
+  }
+
+  if (cue.data.rekordbox.originalNum === undefined) {
+    return false
+  }
+
+  return cue.data.rekordbox.originalNum === -1
 }
 
 
@@ -872,8 +918,17 @@ function isMemoryCue(cue) {
  * @returns {boolean} True if loop
  */
 function isLoop(cue) {
-  return cue && cue.type === "5";
+  if (!cue) {
+    return false
+  }
+
+  if (cue.type === undefined || cue.type === null) {
+    return false
+  }
+
+  return String(cue.type) === "5"
 }
+
 
 
 
@@ -888,10 +943,19 @@ function isLoop(cue) {
  * @param {Object|null|undefined} cue - Cue object
  */
 function setMemoryCue(cue) {
-  if (!cue) return;
-  if (!cue.data) cue.data = {};
-  if (!cue.data.rekordbox) cue.data.rekordbox = {};
-  cue.data.rekordbox.originalNum = -1;
+  if (!cue) {
+    return
+  }
+
+  if (!cue.data) {
+    cue.data = { }
+  }
+
+  if (!cue.data.rekordbox) {
+    cue.data.rekordbox = { }
+  }
+
+  cue.data.rekordbox.originalNum = -1
 }
 
 
@@ -901,10 +965,19 @@ function setMemoryCue(cue) {
  * @param {Object|null|undefined} cue - Cue object
  */
 function clearMemoryCue(cue) {
-  if (!cue) return;
-  if (!cue.data) cue.data = {};
-  if (!cue.data.rekordbox) cue.data.rekordbox = {};
-  cue.data.rekordbox.originalNum = 0;
+  if (!cue) {
+    return
+  }
+
+  if (!cue.data) {
+    cue.data = { }
+  }
+
+  if (!cue.data.rekordbox) {
+    cue.data.rekordbox = { }
+  }
+
+  cue.data.rekordbox.originalNum = 0
 }
 
 
@@ -922,8 +995,11 @@ function clearMemoryCue(cue) {
  * @returns {boolean} True if times are within tolerance
  */
 function timesMatch(t1, t2) {
-  if (typeof t1 !== "number" || typeof t2 !== "number") return false;
-  return Math.abs(t1 - t2) <= CONFIG.timingToleranceMs;
+  if (typeof t1 !== "number" || typeof t2 !== "number") {
+    return false
+  }
+
+  return Math.abs(t1 - t2) <= CONFIG.timingToleranceMs
 }
 
 
@@ -941,15 +1017,23 @@ function timesMatch(t1, t2) {
  * @returns {boolean} True if color matches
  */
 function colorMatchesAny(color, colorList) {
-  if (!color || !colorList) return false;
-  var normalizedColor = normalize(color);
+  if (!color || !colorList) { return false }
+
+  var normalizedColor = normalize(color).replace(/_/g, " ")
+  normalizedColor = normalize(normalizedColor)
+
   for (var i = 0; i < colorList.length; i++) {
-    if (normalizedColor === normalize(colorList[i])) {
-      return true;
+    var candidate = normalize(colorList[i]).replace(/_/g, " ")
+    candidate = normalize(candidate)
+
+    if (normalizedColor === candidate) {
+      return true
     }
   }
-  return false;
+
+  return false
 }
+
 
 
 
@@ -1005,10 +1089,10 @@ function getColorSquare(color) {
  */
 function logCueDetails(cue, index, prefix) {
   if (prefix === undefined) prefix = "";
-  if (cue === null) {
-    _helpers.Log(prefix + "[" + index + "] pos:" + index + " <EMPTY> | (no cue)");
-    return;
-  }
+  if (!cue) {
+  _helpers.Log(prefix + "[" + index + "] pos:" + index + " <EMPTY> | (no cue)");
+  return
+}
   var name = cue.name || "(empty)";
   var color = cue.color || "(no color)";
   var position = cue.position !== undefined ? cue.position : "undefined";
@@ -1050,7 +1134,9 @@ function logDiagnostic(track, title) {
   _helpers.Log("Track: \"" + track.artist + " - " + track.title + "\"");
   _helpers.Log("Total cuepoints: " + track.cuepoints.length + "\n");
   for (var i = 0; i < track.cuepoints.length; i++) {
-    logCueDetails(track.cuepoints[i], i, "  ");
+    if (track.cuepoints[i]) {  // ✅ guard against null AND undefined
+      logCueDetails(track.cuepoints[i], i, "  ")
+    }
   }
   _helpers.Log(sep + "\n");
 }
@@ -1071,70 +1157,89 @@ function logDiagnostic(track, title) {
  * @returns {string|null} Standardized name or null if no match
  */
 function getNormalizedCueName(name) {
-  var n = normalize(name);
-  var baseName = n.split("(")[0].trim();
-  var cleanName = stripMemoryFormat(baseName);
-  
-  // Check each enabled cue type
+  // Normalize the incoming name (lowercase, trim, collapse whitespace)
+  var n = normalize(name)
+
+  // Strip any suffix like "(A)" from loops etc, then remove memory formatting
+  // Example: "'EMRG (A)" -> "emrg"
+  var baseName = n.split("(")[0].trim()
+  var cleanName = stripMemoryFormat(baseName)
+
+  // --------------------------------------------------------------------------
+  // 1) Match “base” cue types (D1, D2, INTRO, BRKD, END, etc)
+  // --------------------------------------------------------------------------
   for (var key in CONFIG.cueTypes) {
     if (CONFIG.cueTypes.hasOwnProperty(key)) {
-      var cueType = CONFIG.cueTypes[key];
-      if (!cueType.enabled) continue;
-      
-      var cueConfig = getCueTypeConfig(key);
-      if (!cueConfig) continue;
-      
-      // Check if it matches the configured name
-      var normalizedConfigName = normalize(cueType.name);
-      if (cleanName === normalizedConfigName) {
-        return cueConfig.name;
-      }
-      
-      // Check if it matches any aliases
-      if (cueType.aliases) {
-        for (var i = 0; i < cueType.aliases.length; i++) {
-          if (cleanName === normalize(cueType.aliases[i])) {
-            return cueConfig.name;
+      var cueType = CONFIG.cueTypes[key]
+
+      // Skip disabled types (without using `continue`)
+      if (cueType.enabled) {
+        // Build the expected final name (applies memory formatting if applicable)
+        var cueConfig = getCueTypeConfig(key)
+
+        // If config is missing (or disabled), ignore it
+        if (cueConfig) {
+          // Check configured “canonical” name first
+          var normalizedConfigName = normalize(cueType.name)
+          if (cleanName === normalizedConfigName) {
+            return cueConfig.name
           }
-        }
-      }
-    }
-  }
-  
-  // Check minus32 variants
-  if (CONFIG.minus32.enabled) {
-    for (var key in CONFIG.cueTypes) {
-      if (CONFIG.cueTypes.hasOwnProperty(key)) {
-        var cueType = CONFIG.cueTypes[key];
-        if (!cueType.enabled) continue;
-        
-        var m32Config = getMinus32Config(key);
-        if (!m32Config) continue;
-        
-        // Match minus32 prefix + configured name
-        var minus32Pattern = normalize(CONFIG.minus32.prefix + cueType.name);
-        var minus32PatternSpaced = normalize(CONFIG.minus32.prefix + " " + cueType.name);
-        
-        if (cleanName === minus32Pattern || cleanName === minus32PatternSpaced) {
-          return m32Config.name;
-        }
-        
-        // Match minus32 prefix + aliases
-        if (cueType.aliases) {
-          for (var i = 0; i < cueType.aliases.length; i++) {
-            var minus32Alias = normalize(CONFIG.minus32.prefix + cueType.aliases[i]);
-            var minus32AliasSpaced = normalize(CONFIG.minus32.prefix + " " + cueType.aliases[i]);
-            if (cleanName === minus32Alias || cleanName === minus32AliasSpaced) {
-              return m32Config.name;
+
+          // Then check aliases (e.g. "drop 1", "drop1")
+          if (cueType.aliases) {
+            for (var i = 0; i < cueType.aliases.length; i++) {
+              if (cleanName === normalize(cueType.aliases[i])) {
+                return cueConfig.name
+              }
             }
           }
         }
       }
     }
   }
-  
-  return null;
+
+  // --------------------------------------------------------------------------
+  // 2) Match “minus32” variants (-32D1, -32BRKD, etc)
+  // --------------------------------------------------------------------------
+  if (CONFIG.minus32.enabled) {
+    for (var key in CONFIG.cueTypes) {
+      if (CONFIG.cueTypes.hasOwnProperty(key)) {
+        var cueType = CONFIG.cueTypes[key]
+
+        if (cueType.enabled) {
+          var m32Config = getMinus32Config(key)
+
+          // Only proceed if minus32 variant is enabled and available
+          if (m32Config) {
+            // Match "-32" + configured name, with and without a space
+            var minus32Pattern = normalize(CONFIG.minus32.prefix + cueType.name)
+            var minus32PatternSpaced = normalize(CONFIG.minus32.prefix + " " + cueType.name)
+
+            if (cleanName === minus32Pattern || cleanName === minus32PatternSpaced) {
+              return m32Config.name
+            }
+
+            // Match "-32" + aliases, with and without a space
+            if (cueType.aliases) {
+              for (var i = 0; i < cueType.aliases.length; i++) {
+                var minus32Alias = normalize(CONFIG.minus32.prefix + cueType.aliases[i])
+                var minus32AliasSpaced = normalize(CONFIG.minus32.prefix + " " + cueType.aliases[i])
+
+                if (cleanName === minus32Alias || cleanName === minus32AliasSpaced) {
+                  return m32Config.name
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // No match found
+  return null
 }
+
 
 
 
@@ -1223,33 +1328,85 @@ function getExpectedColor(normalizedName) {
 
 
 
-/**
- * Check if cue name matches configured MIX IN marker
- * @param {string} name - Cue name
- * @returns {boolean} True if matches
- */
+function getCleanMixMarkerName(name) {
+  var n = normalize(name)
+  var baseName = n.split("(")[0].trim()
+  return stripMemoryFormat(baseName)
+}
+
+function matchesMixMarker(name, markerConfig) {
+  if (!markerConfig || !markerConfig.enabled) {
+    return false
+  }
+
+  var cleanName = getCleanMixMarkerName(name)
+  var canonical = normalize(markerConfig.name)
+
+  if (cleanName === canonical) {
+    return true
+  }
+
+  if (markerConfig.aliases && markerConfig.aliases.length > 0) {
+    for (var i = 0; i < markerConfig.aliases.length; i++) {
+      if (cleanName === normalize(markerConfig.aliases[i])) {
+        return true
+      }
+    }
+  }
+
+  return false
+}
+
+function enforceMixMarker(cue, markerConfig, markerLabel, changes, ref) {
+  if (!cue || !markerConfig || !markerConfig.enabled) {
+    return false
+  }
+
+  var didChange = false
+  var refLabel = (ref !== undefined && ref !== null) ? ref : "?"
+
+  // Hot-only (never memory cue or memory loop)
+  if (isMemoryCue(cue)) {
+    clearMemoryCue(cue)
+    didChange = true
+    if (changes) {
+      changes.push(markerLabel + " [" + refLabel + "]: changed to hot")
+    }
+  }
+
+  // Canonical name
+  var desiredName = markerConfig.name
+  if ((cue.name || "") !== desiredName) {
+    var oldName = cue.name || "(empty)"
+    cue.name = desiredName
+    didChange = true
+    if (changes) {
+      changes.push(markerLabel + " [" + refLabel + "]: name \"" + oldName + "\" -> \"" + desiredName + "\"")
+    }
+  }
+
+  // Enforced color (HOT palette), even if this cue is a loop
+  var desiredColor = mapToRekordboxColor(markerConfig.color, false).rekordboxColor
+  if (cue.color !== desiredColor) {
+    var oldColor = cue.color || "(no color)"
+    cue.color = desiredColor
+    didChange = true
+    if (changes) {
+      changes.push(markerLabel + " [" + refLabel + "]: color \"" + oldColor + "\" -> \"" + desiredColor + "\"")
+    }
+  }
+
+  return didChange
+}
+
 function matchesMixIn(name) {
-  if (!CONFIG.mixMarkers.IN.enabled) return false;
-  var n = normalize(name);
-  var configNorm = normalize(CONFIG.mixMarkers.IN.name);
-  var cleanName = stripMemoryFormat(n);
-  return cleanName === configNorm || n === configNorm;
+  return matchesMixMarker(name, CONFIG.mixMarkers.IN)
 }
 
-
-
-/**
- * Check if cue name matches configured MIX OUT marker
- * @param {string} name - Cue name
- * @returns {boolean} True if matches
- */
 function matchesMixOut(name) {
-  if (!CONFIG.mixMarkers.OUT.enabled) return false;
-  var n = normalize(name);
-  var configNorm = normalize(CONFIG.mixMarkers.OUT.name);
-  var cleanName = stripMemoryFormat(n);
-  return cleanName === configNorm || n === configNorm;
+  return matchesMixMarker(name, CONFIG.mixMarkers.OUT)
 }
+
 
 
 
@@ -1272,9 +1429,9 @@ function findCustomTag(tagLabel, categoryLabel) {
   
   var lexiconCategory = null;
   for (var i = 0; i < _vars.customTagCategories.length; i++) {
-    if (_vars.customTagCategories[i].label === categoryLabel) {
-      lexiconCategory = _vars.customTagCategories[i];
-      i = _vars.customTagCategories.length;
+    var category = _vars.customTagCategories[i];
+    if (category && category.label === categoryLabel) {  // NULL GUARD #7
+      lexiconCategory = category;
     }
   }
   
@@ -1285,7 +1442,7 @@ function findCustomTag(tagLabel, categoryLabel) {
   
   for (var j = 0; j < _vars.customTags.length; j++) {
     var tag = _vars.customTags[j];
-    if (tag.label === tagLabel && tag.categoryId === lexiconCategory.id) {
+    if (tag && tag.label === tagLabel && tag.categoryId === lexiconCategory.id) {  // NULL GUARD #7
       return tag;
     }
   }
@@ -1293,6 +1450,8 @@ function findCustomTag(tagLabel, categoryLabel) {
   _helpers.Log("ERROR: Could not find custom tag '" + tagLabel + "' in category '" + categoryLabel + "'");
   return null;
 }
+
+
 
 
 
@@ -1331,18 +1490,25 @@ function setTrackCustomTag(track, tagType) {
     CONFIG.customTags.error
   ];
   
-  var tagsToRemove = [];
-  for (var i = 0; i < _vars.customTags.length; i++) {
-    var tag = _vars.customTags[i];
-    if (tag.categoryId === lexiconCategory.id) {
-      for (var j = 0; j < statusTagLabels.length; j++) {
-        if (tag.label === statusTagLabels[j]) {
-          tagsToRemove.push(tag.id);
-          break;
-        }
+  var tagsToRemove = []
+for (var i = 0; i < _vars.customTags.length; i++) {
+  var tag = _vars.customTags[i]
+
+  if (tag && tag.categoryId === lexiconCategory.id) {
+    var matchesStatus = false
+
+    for (var j = 0; j < statusTagLabels.length; j++) {
+      if (tag.label === statusTagLabels[j]) {
+        matchesStatus = true
       }
     }
+
+    if (matchesStatus) {
+      tagsToRemove.push(tag.id)
+    }
   }
+}
+
   
   var filteredTags = [];
   for (var i = 0; i < track.tags.length; i++) {
@@ -1360,10 +1526,14 @@ function setTrackCustomTag(track, tagType) {
   track.tags = filteredTags;
   
   // Get the appropriate tag label based on type
-  var tagLabel = "";
-  if (tagType === "complete") tagLabel = CONFIG.customTags.complete;
-  else if (tagType === "partial") tagLabel = CONFIG.customTags.partial;
-  else if (tagType === "error") tagLabel = CONFIG.customTags.error;
+  var tagLabel = ""
+if (tagType === "complete") {
+  tagLabel = CONFIG.customTags.complete
+} else if (tagType === "partial") {
+  tagLabel = CONFIG.customTags.partial
+} else if (tagType === "error") {
+  tagLabel = CONFIG.customTags.error
+}
   
   var targetTag = findCustomTag(tagLabel, categoryName);
   if (targetTag) {
@@ -1380,6 +1550,7 @@ function setTrackCustomTag(track, tagType) {
 
 
 
+
 /**
  * Evaluate track completeness against template
  * Only checks enabled cue types
@@ -1388,6 +1559,10 @@ function setTrackCustomTag(track, tagType) {
  * @returns {Object} Evaluation results
  */
 function evaluateTrackCompleteness(cues) {
+  if (!cues) {
+    cues = []
+  }
+
   var required = {
     intro: false,
     d1: false,
@@ -1399,8 +1574,10 @@ function evaluateTrackCompleteness(cues) {
     end: false,
     end32: false,
     hotEmrgLoop: false,
-    emrgLoop: false
-  };
+    emrgLoop: false,
+    mixIn: false,
+    mixOut: false
+  }
 
   var colorCorrect = {
     intro: false,
@@ -1413,128 +1590,174 @@ function evaluateTrackCompleteness(cues) {
     end: false,
     end32: false,
     hotEmrgLoop: false,
-    emrgLoop: false
-  };
+    emrgLoop: false,
+    mixIn: false,
+    mixOut: false
+  }
 
-  var introConfig = getCueTypeConfig("INTRO");
-  var d1Config = getCueTypeConfig("DROP1");
-  var d2Config = getCueTypeConfig("DROP2");
-  var brkdConfig = getCueTypeConfig("BREAKDOWN");
-  var endConfig = getCueTypeConfig("END");
-  var emrgConfig = getCueTypeConfig("EMERGENCY");
-  var hotEmrgConfig = getCueTypeConfig("HOT_EMERGENCY");
-  var d1m32 = getMinus32Config("DROP1");
-  var d2m32 = getMinus32Config("DROP2");
-  var brkdm32 = getMinus32Config("BREAKDOWN");
-  var endm32 = getMinus32Config("END");
+  function expectedColor(config) {
+    if (!config) {
+      return null
+    }
+    return mapToRekordboxColor(config.color, config.isMemory).rekordboxColor
+  }
+
+  var introConfig = getCueTypeConfig("INTRO")
+  var d1Config = getCueTypeConfig("DROP1")
+  var d2Config = getCueTypeConfig("DROP2")
+  var brkdConfig = getCueTypeConfig("BREAKDOWN")
+  var endConfig = getCueTypeConfig("END")
+  var emrgConfig = getCueTypeConfig("EMERGENCY")
+  var hotEmrgConfig = getCueTypeConfig("HOT_EMERGENCY")
+
+  var d1m32 = getMinus32Config("DROP1")
+  var d2m32 = getMinus32Config("DROP2")
+  var brkdm32 = getMinus32Config("BREAKDOWN")
+  var endm32 = getMinus32Config("END")
+
+  var mixInConfig = null
+  var mixOutConfig = null
+  if (CONFIG.mixMarkers && CONFIG.mixMarkers.IN) {
+    mixInConfig = CONFIG.mixMarkers.IN
+  }
+  if (CONFIG.mixMarkers && CONFIG.mixMarkers.OUT) {
+    mixOutConfig = CONFIG.mixMarkers.OUT
+  }
+
+  var expectedMixInColor = null
+  var expectedMixOutColor = null
+  if (mixInConfig && mixInConfig.enabled) {
+    expectedMixInColor = mapToRekordboxColor(mixInConfig.color, false).rekordboxColor
+  }
+  if (mixOutConfig && mixOutConfig.enabled) {
+    expectedMixOutColor = mapToRekordboxColor(mixOutConfig.color, false).rekordboxColor
+  }
 
   for (var i = 0; i < cues.length; i++) {
-    var cue = cues[i];
+    var cue = cues[i]
 
-    if (cue !== null) {
-      var name = cue.name;
+    if (cue) {
+      var name = cue.name || ""
 
+      // MIX markers (only if required=true)
+      if (mixInConfig && mixInConfig.enabled && mixInConfig.required) {
+        if (cue.position === mixInConfig.reservedPosition && matchesMixIn(name) && !isMemoryCue(cue)) {
+          required.mixIn = true
+          colorCorrect.mixIn = (cue.color === expectedMixInColor)
+        }
+      }
+
+      if (mixOutConfig && mixOutConfig.enabled && mixOutConfig.required) {
+        if (cue.position === mixOutConfig.reservedPosition && matchesMixOut(name) && !isMemoryCue(cue)) {
+          required.mixOut = true
+          colorCorrect.mixOut = (cue.color === expectedMixOutColor)
+        }
+      }
+
+      // Named cues
       if (introConfig && name === introConfig.name) {
-        required.intro = true;
-        colorCorrect.intro = (cue.color === introConfig.color && isMemoryCue(cue) === introConfig.isMemory);
-      }
-      else if (d1Config && name === d1Config.name) {
-        required.d1 = true;
-        colorCorrect.d1 = (cue.color === d1Config.color && isMemoryCue(cue) === d1Config.isMemory);
-      }
-      else if (d1m32 && name === d1m32.name) {
-        required.d132 = true;
-        colorCorrect.d132 = (cue.color === d1m32.color && isMemoryCue(cue) === d1m32.isMemory);
-      }
-      else if (brkdConfig && name === brkdConfig.name) {
-        required.brkd = true;
-        colorCorrect.brkd = (cue.color === brkdConfig.color && isMemoryCue(cue) === brkdConfig.isMemory);
-      }
-      else if (brkdm32 && name === brkdm32.name) {
-        required.brkd32 = true;
-        colorCorrect.brkd32 = (cue.color === brkdm32.color && isMemoryCue(cue) === brkdm32.isMemory);
-      }
-      else if (d2Config && name === d2Config.name) {
-        required.d2 = true;
-        colorCorrect.d2 = (cue.color === d2Config.color && isMemoryCue(cue) === d2Config.isMemory);
-      }
-      else if (d2m32 && name === d2m32.name) {
-        required.d232 = true;
-        colorCorrect.d232 = (cue.color === d2m32.color && isMemoryCue(cue) === d2m32.isMemory);
-      }
-      else if (endConfig && name === endConfig.name) {
-        required.end = true;
-        colorCorrect.end = (cue.color === endConfig.color && isMemoryCue(cue) === endConfig.isMemory);
-      }
-      else if (endm32 && name === endm32.name) {
-        required.end32 = true;
-        colorCorrect.end32 = (cue.color === endm32.color && isMemoryCue(cue) === endm32.isMemory);
+        required.intro = true
+        colorCorrect.intro = (cue.color === expectedColor(introConfig) && isMemoryCue(cue) === introConfig.isMemory)
+      } else if (d1Config && name === d1Config.name) {
+        required.d1 = true
+        colorCorrect.d1 = (cue.color === expectedColor(d1Config) && isMemoryCue(cue) === d1Config.isMemory)
+      } else if (d1m32 && name === d1m32.name) {
+        required.d132 = true
+        colorCorrect.d132 = (cue.color === expectedColor(d1m32) && isMemoryCue(cue) === d1m32.isMemory)
+      } else if (brkdConfig && name === brkdConfig.name) {
+        required.brkd = true
+        colorCorrect.brkd = (cue.color === expectedColor(brkdConfig) && isMemoryCue(cue) === brkdConfig.isMemory)
+      } else if (brkdm32 && name === brkdm32.name) {
+        required.brkd32 = true
+        colorCorrect.brkd32 = (cue.color === expectedColor(brkdm32) && isMemoryCue(cue) === brkdm32.isMemory)
+      } else if (d2Config && name === d2Config.name) {
+        required.d2 = true
+        colorCorrect.d2 = (cue.color === expectedColor(d2Config) && isMemoryCue(cue) === d2Config.isMemory)
+      } else if (d2m32 && name === d2m32.name) {
+        required.d232 = true
+        colorCorrect.d232 = (cue.color === expectedColor(d2m32) && isMemoryCue(cue) === d2m32.isMemory)
+      } else if (endConfig && name === endConfig.name) {
+        required.end = true
+        colorCorrect.end = (cue.color === expectedColor(endConfig) && isMemoryCue(cue) === endConfig.isMemory)
+      } else if (endm32 && name === endm32.name) {
+        required.end32 = true
+        colorCorrect.end32 = (cue.color === expectedColor(endm32) && isMemoryCue(cue) === endm32.isMemory)
       }
 
+      // Loops (position + fuzzy name)
       if (hotEmrgConfig && isLoop(cue) && cue.position === hotEmrgConfig.reservedPosition) {
-        var n = normalize(name);
-        var normalizedHotEmrg = normalize(hotEmrgConfig.name);
-        if (n === normalizedHotEmrg || n.indexOf("hot emrg") !== -1 || n.indexOf("emrg") !== -1) {
-          required.hotEmrgLoop = true;
-          colorCorrect.hotEmrgLoop = (cue.color === hotEmrgConfig.color && isMemoryCue(cue) === hotEmrgConfig.isMemory);
+        var nHot = normalize(name)
+        var normalizedHotEmrg = normalize(hotEmrgConfig.name)
+
+        if (nHot === normalizedHotEmrg || nHot.indexOf("hot emrg") !== -1 || nHot.indexOf("emrg") !== -1) {
+          required.hotEmrgLoop = true
+          colorCorrect.hotEmrgLoop = (cue.color === expectedColor(hotEmrgConfig) && isMemoryCue(cue) === hotEmrgConfig.isMemory)
         }
       }
 
       if (emrgConfig && isLoop(cue) && cue.position === emrgConfig.reservedPosition) {
-        var n = normalize(name);
-        var normalizedEmrg = normalize(emrgConfig.name);
-        if (n === normalizedEmrg || n.indexOf("emrg") !== -1 || n.indexOf("emergency") !== -1) {
-          required.emrgLoop = true;
-          colorCorrect.emrgLoop = (cue.color === emrgConfig.color && isMemoryCue(cue) === emrgConfig.isMemory);
+        var nEmrg = normalize(name)
+        var normalizedEmrg = normalize(emrgConfig.name)
+
+        if (nEmrg === normalizedEmrg || nEmrg.indexOf("emrg") !== -1 || nEmrg.indexOf("emergency") !== -1) {
+          required.emrgLoop = true
+          colorCorrect.emrgLoop = (cue.color === expectedColor(emrgConfig) && isMemoryCue(cue) === emrgConfig.isMemory)
         }
       }
     }
   }
 
-  // FIXED: Only count ENABLED cue types, not all 11
-  var requiredCount = 0;
+  // Count enabled requirements
+  var requiredCount = 0
+  if (introConfig) { requiredCount += 1 }
+  if (d1Config) { requiredCount += 1 }
+  if (d1m32) { requiredCount += 1 }
+  if (brkdConfig) { requiredCount += 1 }
+  if (brkdm32) { requiredCount += 1 }
+  if (d2Config) { requiredCount += 1 }
+  if (d2m32) { requiredCount += 1 }
+  if (endConfig) { requiredCount += 1 }
+  if (endm32) { requiredCount += 1 }
+  if (hotEmrgConfig) { requiredCount += 1 }
+  if (emrgConfig) { requiredCount += 1 }
+  if (mixInConfig && mixInConfig.enabled && mixInConfig.required) { requiredCount += 1 }
+  if (mixOutConfig && mixOutConfig.enabled && mixOutConfig.required) { requiredCount += 1 }
 
-  if (introConfig) requiredCount++;
-  if (d1Config) requiredCount++;
-  if (d1m32) requiredCount++;
-  if (brkdConfig) requiredCount++;
-  if (brkdm32) requiredCount++;
-  if (d2Config) requiredCount++;
-  if (d2m32) requiredCount++;
-  if (endConfig) requiredCount++;
-  if (endm32) requiredCount++;
-  if (hotEmrgConfig) requiredCount++;
-  if (emrgConfig) requiredCount++;
+  // Count present
+  var presentCount = 0
+  if (introConfig && required.intro) { presentCount += 1 }
+  if (d1Config && required.d1) { presentCount += 1 }
+  if (d1m32 && required.d132) { presentCount += 1 }
+  if (brkdConfig && required.brkd) { presentCount += 1 }
+  if (brkdm32 && required.brkd32) { presentCount += 1 }
+  if (d2Config && required.d2) { presentCount += 1 }
+  if (d2m32 && required.d232) { presentCount += 1 }
+  if (endConfig && required.end) { presentCount += 1 }
+  if (endm32 && required.end32) { presentCount += 1 }
+  if (hotEmrgConfig && required.hotEmrgLoop) { presentCount += 1 }
+  if (emrgConfig && required.emrgLoop) { presentCount += 1 }
+  if (mixInConfig && mixInConfig.enabled && mixInConfig.required && required.mixIn) { presentCount += 1 }
+  if (mixOutConfig && mixOutConfig.enabled && mixOutConfig.required && required.mixOut) { presentCount += 1 }
 
-  var presentCount = 0;
-  if (introConfig && required.intro) presentCount++;
-  if (d1Config && required.d1) presentCount++;
-  if (d1m32 && required.d132) presentCount++;
-  if (brkdConfig && required.brkd) presentCount++;
-  if (brkdm32 && required.brkd32) presentCount++;
-  if (d2Config && required.d2) presentCount++;
-  if (d2m32 && required.d232) presentCount++;
-  if (endConfig && required.end) presentCount++;
-  if (endm32 && required.end32) presentCount++;
-  if (hotEmrgConfig && required.hotEmrgLoop) presentCount++;
-  if (emrgConfig && required.emrgLoop) presentCount++;
+  // Count color-correct
+  var colorCorrectCount = 0
+  if (introConfig && colorCorrect.intro) { colorCorrectCount += 1 }
+  if (d1Config && colorCorrect.d1) { colorCorrectCount += 1 }
+  if (d1m32 && colorCorrect.d132) { colorCorrectCount += 1 }
+  if (brkdConfig && colorCorrect.brkd) { colorCorrectCount += 1 }
+  if (brkdm32 && colorCorrect.brkd32) { colorCorrectCount += 1 }
+  if (d2Config && colorCorrect.d2) { colorCorrectCount += 1 }
+  if (d2m32 && colorCorrect.d232) { colorCorrectCount += 1 }
+  if (endConfig && colorCorrect.end) { colorCorrectCount += 1 }
+  if (endm32 && colorCorrect.end32) { colorCorrectCount += 1 }
+  if (hotEmrgConfig && colorCorrect.hotEmrgLoop) { colorCorrectCount += 1 }
+  if (emrgConfig && colorCorrect.emrgLoop) { colorCorrectCount += 1 }
+  if (mixInConfig && mixInConfig.enabled && mixInConfig.required && colorCorrect.mixIn) { colorCorrectCount += 1 }
+  if (mixOutConfig && mixOutConfig.enabled && mixOutConfig.required && colorCorrect.mixOut) { colorCorrectCount += 1 }
 
-  var colorCorrectCount = 0;
-  if (introConfig && colorCorrect.intro) colorCorrectCount++;
-  if (d1Config && colorCorrect.d1) colorCorrectCount++;
-  if (d1m32 && colorCorrect.d132) colorCorrectCount++;
-  if (brkdConfig && colorCorrect.brkd) colorCorrectCount++;
-  if (brkdm32 && colorCorrect.brkd32) colorCorrectCount++;
-  if (d2Config && colorCorrect.d2) colorCorrectCount++;
-  if (d2m32 && colorCorrect.d232) colorCorrectCount++;
-  if (endConfig && colorCorrect.end) colorCorrectCount++;
-  if (endm32 && colorCorrect.end32) colorCorrectCount++;
-  if (hotEmrgConfig && colorCorrect.hotEmrgLoop) colorCorrectCount++;
-  if (emrgConfig && colorCorrect.emrgLoop) colorCorrectCount++;
-
-  var allPresent = (requiredCount > 0) && (presentCount === requiredCount);
-  var allColorsCorrect = (presentCount > 0) && (colorCorrectCount === presentCount);
-  var mostPresent = (requiredCount > 0) && (presentCount >= (requiredCount * CONFIG.templateEvaluation.partialThreshold));
+  var allPresent = (requiredCount > 0) && (presentCount === requiredCount)
+  var allColorsCorrect = (presentCount > 0) && (colorCorrectCount === presentCount)
+  var mostPresent = (requiredCount > 0) && (presentCount >= (requiredCount * CONFIG.templateEvaluation.partialThreshold))
 
   return {
     allPresent: allPresent,
@@ -1545,8 +1768,10 @@ function evaluateTrackCompleteness(cues) {
     required: required,
     colorCorrect: colorCorrect,
     colorCorrectCount: colorCorrectCount
-  };
+  }
 }
+
+
 
 
 
@@ -1558,7 +1783,7 @@ function evaluateTrackCompleteness(cues) {
 
 var headerSep = "################################################################################";
 _helpers.Log("\n" + headerSep);
-_helpers.Log("### SET REKORDBOX CUEPOINT TEMPLATE v2.0 - START");
+_helpers.Log("### SET REKORDBOX CUEPOINT TEMPLATE " + PLUGIN_VERSION +  " - START");
 _helpers.Log(headerSep);
 
 // ===== VALIDATE CONFIGURATION =====
@@ -1586,6 +1811,19 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
   logFullTrackDiagnostic(track);
   
   var cues = track.cuepoints || [];
+
+  // GPT5.2 FIX 1: Build a non-destructive, null-free working list for safe iteration
+  // - Does NOT modify track.cuepoints
+  // - Does NOT change cue.position or any cue fields
+  // - Exists only to prevent null entries from reaching logic that reads cue.data / cue.name etc
+  var cuesSanitized = []
+  for (var i = 0; i < cues.length; i++) {
+    var cue = cues[i]
+    if (cue) {
+      cuesSanitized.push(cue)
+    }
+  }
+
   var skipTrack = false;
   if (cues.length === 0) {
     _helpers.Log("No cuepoints, skipping.");
@@ -1678,223 +1916,256 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
   // ============================================================================
   // PHASE 2: BLANK DROP DETECTION
   // ============================================================================
-  _helpers.Log("\n--- PHASE 2: BLANK DROP DETECTION ---");
-  var blankDropProcessed = false;
-  
-  if (CONFIG.blankDropDetection.enabled && cues.length >= 4 && !blankDropProcessed) {
-    var name0 = cues[0].name || "";
-    var name1 = cues[1].name || "";
-    var name2 = cues[2].name || "";
-    var name3 = cues[3].name || "";
-    var allBlank = name0 === "" && name1 === "" && name2 === "" && name3 === "";
-    var allCueN = name0 === "Cue 1" && name1 === "Cue 2" && name2 === "Cue 3" && name3 === "Cue 4";
-    
-    if (allBlank || allCueN) {
-      var c0 = cues[0].color;
-      var c1 = cues[1].color;
-      var c2 = cues[2].color;
-      var c3 = cues[3].color;
-      
-      var patternMatch = true;
-      if (CONFIG.blankDropDetection.colorPattern.length >= 4) {
-        patternMatch = colorMatchesAny(c0, CONFIG.blankDropDetection.colorPattern[0]) &&
-                       colorMatchesAny(c1, CONFIG.blankDropDetection.colorPattern[1]) &&
-                       colorMatchesAny(c2, CONFIG.blankDropDetection.colorPattern[2]) &&
-                       colorMatchesAny(c3, CONFIG.blankDropDetection.colorPattern[3]);
-      }
-      
-      if (c0 && c1 && c2 && c3 && patternMatch) {
-        _helpers.Log("Blank drop pattern detected.");
-        
-        var d1Config = getCueTypeConfig("DROP1");
-        var d2Config = getCueTypeConfig("DROP2");
-        var d1m32 = getMinus32Config("DROP1");
-        var d2m32 = getMinus32Config("DROP2");
-        
-        if (d1m32) {
-          cues[0].name = d1m32.name;
-          var colorMap = mapToRekordboxColor(d1m32.color, d1m32.isMemory);
-          cues[0].color = colorMap.rekordboxColor;
-          if (d1m32.isMemory) setMemoryCue(cues[0]);
-          else clearMemoryCue(cues[0]);
-          changes.push("Cue[0] \"" + cues[0].name + "\": converted (" + cues[0].color + ", " + (d1m32.isMemory ? "memory" : "hot") + ")");
-        }
-        
-        if (d1Config) {
-          cues[1].name = d1Config.name;
-          var colorMap = mapToRekordboxColor(d1Config.color, d1Config.isMemory);
-          cues[1].color = colorMap.rekordboxColor;
-          if (d1Config.isMemory) setMemoryCue(cues[1]);
-          else clearMemoryCue(cues[1]);
-          changes.push("Cue[1] \"" + cues[1].name + "\": converted (" + cues[1].color + ", " + (d1Config.isMemory ? "memory" : "hot") + ")");
-        }
-        
-        if (d2m32) {
-          cues[2].name = d2m32.name;
-          var colorMap = mapToRekordboxColor(d2m32.color, d2m32.isMemory);
-          cues[2].color = colorMap.rekordboxColor;
-          if (d2m32.isMemory) setMemoryCue(cues[2]);
-          else clearMemoryCue(cues[2]);
-          changes.push("Cue[2] \"" + cues[2].name + "\": converted (" + cues[2].color + ", " + (d2m32.isMemory ? "memory" : "hot") + ")");
-        }
-        
-        if (d2Config) {
-          cues[3].name = d2Config.name;
-          var colorMap = mapToRekordboxColor(d2Config.color, d2Config.isMemory);
-          cues[3].color = colorMap.rekordboxColor;
-          if (d2Config.isMemory) setMemoryCue(cues[3]);
-          else clearMemoryCue(cues[3]);
-          changes.push("Cue[3] \"" + cues[3].name + "\": converted (" + cues[3].color + ", " + (d2Config.isMemory ? "memory" : "hot") + ")");
-        }
-        
-        blankDropProcessed = true;
-      } else {
-        _helpers.Log("Colors don't match configured pattern.");
-      }
+  // --- PHASE 2: BLANK DROP DETECTION ---
+_helpers.Log("\n--- PHASE 2: BLANK DROP DETECTION ---")
+var blankDropProcessed = false
+
+if (CONFIG.blankDropDetection.enabled && cues.length >= 4 && !blankDropProcessed) {
+  var hasFirst4 = cues[0] && cues[1] && cues[2] && cues[3]
+
+  if (!hasFirst4) {
+    _helpers.Log("Skipping blank drop detection - incomplete cue data in first 4 positions")
+  } else {
+    var name0 = cues[0].name || ""
+    var name1 = cues[1].name || ""
+    var name2 = cues[2].name || ""
+    var name3 = cues[3].name || ""
+
+    var allBlank = (name0 === "" && name1 === "" && name2 === "" && name3 === "")
+    var allCueN = (name0 === "Cue 1" && name1 === "Cue 2" && name2 === "Cue 3" && name3 === "Cue 4")
+
+    if (!(allBlank || allCueN)) {
+      _helpers.Log("No blank-drop placeholders in first four cues - skipping PHASE 2 for this track")
     } else {
-      _helpers.Log("No blank drop pattern detected.");
+      var c0 = cues[0].color || ""
+      var c1 = cues[1].color || ""
+      var c2 = cues[2].color || ""
+      var c3 = cues[3].color || ""
+
+      var pattern = CONFIG.blankDropDetection.colorPattern || []
+      var patternMatch = false
+
+      if (pattern.length >= 4) {
+        patternMatch =
+          colorMatchesAny(c0, pattern[0]) &&
+          colorMatchesAny(c1, pattern[1]) &&
+          colorMatchesAny(c2, pattern[2]) &&
+          colorMatchesAny(c3, pattern[3])
+      }
+
+      if (c0 && c1 && c2 && c3 && patternMatch) {
+        _helpers.Log("Blank drop pattern detected.")
+
+        var d1Config = getCueTypeConfig("DROP1")
+        var d2Config = getCueTypeConfig("DROP2")
+        var d1m32 = getMinus32Config("DROP1")
+        var d2m32 = getMinus32Config("DROP2")
+
+        if (d1m32) {
+          cues[0].name = d1m32.name
+          var map0 = mapToRekordboxColor(d1m32.color, d1m32.isMemory)
+          cues[0].color = map0.rekordboxColor
+          if (d1m32.isMemory) { setMemoryCue(cues[0]) } else { clearMemoryCue(cues[0]) }
+          changes.push("Cue[0] " + cues[0].name + " converted (" + cues[0].color + ", " + (d1m32.isMemory ? "memory" : "hot") + ")")
+        }
+
+        if (d1Config) {
+          cues[1].name = d1Config.name
+          var map1 = mapToRekordboxColor(d1Config.color, d1Config.isMemory)
+          cues[1].color = map1.rekordboxColor
+          if (d1Config.isMemory) { setMemoryCue(cues[1]) } else { clearMemoryCue(cues[1]) }
+          changes.push("Cue[1] " + cues[1].name + " converted (" + cues[1].color + ", " + (d1Config.isMemory ? "memory" : "hot") + ")")
+        }
+
+        if (d2m32) {
+          cues[2].name = d2m32.name
+          var map2 = mapToRekordboxColor(d2m32.color, d2m32.isMemory)
+          cues[2].color = map2.rekordboxColor
+          if (d2m32.isMemory) { setMemoryCue(cues[2]) } else { clearMemoryCue(cues[2]) }
+          changes.push("Cue[2] " + cues[2].name + " converted (" + cues[2].color + ", " + (d2m32.isMemory ? "memory" : "hot") + ")")
+        }
+
+        if (d2Config) {
+          cues[3].name = d2Config.name
+          var map3 = mapToRekordboxColor(d2Config.color, d2Config.isMemory)
+          cues[3].color = map3.rekordboxColor
+          if (d2Config.isMemory) { setMemoryCue(cues[3]) } else { clearMemoryCue(cues[3]) }
+          changes.push("Cue[3] " + cues[3].name + " converted (" + cues[3].color + ", " + (d2Config.isMemory ? "memory" : "hot") + ")")
+        }
+
+        blankDropProcessed = true
+      } else {
+        _helpers.Log("Colors don't match configured pattern - skipping PHASE 2 conversion")
+      }
     }
-  } else if (!CONFIG.blankDropDetection.enabled) {
-    _helpers.Log("Blank drop detection disabled in CONFIG.");
   }
+} else {
+  if (!CONFIG.blankDropDetection.enabled) {
+    _helpers.Log("Blank drop detection disabled in CONFIG.")
+  }
+}
+
   
   // ============================================================================
   // PHASE 3: NAME/COLOR NORMALIZATION
   // ============================================================================
-  _helpers.Log("\n--- PHASE 3: NAME/COLOR NORMALIZATION ---");
-  for (var i = 0; i < cues.length; i++) {
-    var cue = cues[i];
-    var name = cue.name || "";
-    
+_helpers.Log("\n--- PHASE 3 NAME/COLOR NORMALIZATION ---")
+
+for (var i = 0; i < cues.length; i++) {
+  var cue = cues[i]
+
+  if (!cue) {
+    _helpers.Log("Skipping invalid cue at position " + i)
+  } else {
+    var name = cue.name || ""
+
     if (!isLoop(cue)) {
-      var normalizedName = getNormalizedCueName(name);
-      
+      var normalizedName = getNormalizedCueName(name)
+
       if (normalizedName !== null) {
-        var targetName = normalizedName;
-        var shouldBeMemory = shouldBeMemoryCue(normalizedName);
-        var targetLexiconColor = getExpectedColor(normalizedName);
-        var targetRekordboxColorMap = mapToRekordboxColor(targetLexiconColor, shouldBeMemory);
-        var targetColor = targetRekordboxColorMap.rekordboxColor;
-        var needsUpdate = false;
-        
-        if (cue.name !== targetName || cue.color !== targetColor || isMemoryCue(cue) !== shouldBeMemory) {
-          needsUpdate = true;
+        var targetName = normalizedName
+        var shouldBeMemory = shouldBeMemoryCue(normalizedName)
+
+        // Only compute a target color if config provides one
+        var targetColor = cue.color || ""
+        var targetLexiconColor = getExpectedColor(normalizedName)
+
+        if (targetLexiconColor) {
+          var targetRekordboxColorMap = mapToRekordboxColor(targetLexiconColor, shouldBeMemory)
+          targetColor = targetRekordboxColorMap.rekordboxColor
         }
-        
+
+        var needsUpdate = false
+        if (cue.name !== targetName) { needsUpdate = true }
+        if (cue.color !== targetColor) { needsUpdate = true }
+        if (isMemoryCue(cue) !== shouldBeMemory) { needsUpdate = true }
+
         if (needsUpdate) {
-          var oldName = cue.name;
-          var oldColor = cue.color;
-          var changeDetails = [];
-          
+          var oldName = cue.name || ""
+          var oldColor = cue.color || ""
+          var changeDetails = []
+
           if (cue.name !== targetName) {
-            cue.name = targetName;
-            changeDetails.push("name: \"" + oldName + "\" -> \"" + targetName + "\"");
+            cue.name = targetName
+            changeDetails.push("name " + oldName + " -> " + targetName)
           }
+
           if (cue.color !== targetColor) {
-            cue.color = targetColor;
-            changeDetails.push("color: " + oldColor + " -> " + targetColor);
+            cue.color = targetColor
+            changeDetails.push("color " + oldColor + " -> " + targetColor)
           }
-          
+
           if (shouldBeMemory && !isMemoryCue(cue)) {
-            setMemoryCue(cue);
-            changeDetails.push("changed to memory cue");
+            setMemoryCue(cue)
+            changeDetails.push("changed to memory cue")
           } else if (!shouldBeMemory && isMemoryCue(cue)) {
-            clearMemoryCue(cue);
-            changeDetails.push("changed to hot cue");
+            clearMemoryCue(cue)
+            changeDetails.push("changed to hot cue")
           }
-          
-          var changeLog = "Cue[" + i + "] \"" + targetName + "\": " + changeDetails.join(", ");
-          changes.push(changeLog);
-          _helpers.Log("Updated " + changeLog);
+
+          var changeLog = "Cue[" + i + "] " + (cue.name || "(unnamed)") + ": " + changeDetails.join(", ")
+          changes.push(changeLog)
+          _helpers.Log("Updated: " + changeLog)
         }
       }
     }
   }
-  
+}
+
   // ============================================================================
   // PHASE 4: LOOP HANDLING & ACTIVE LOOP MANAGEMENT
   // ============================================================================
-  _helpers.Log("\n--- PHASE 4: LOOP HANDLING & ACTIVE LOOP MANAGEMENT ---");
+  _helpers.Log("\n--- PHASE 4: LOOP HANDLING & ACTIVE LOOP MANAGEMENT ---")
   
-  var existingActiveMemoryLoop = null;
-  var emrgLoop = null;
+  var existingActiveMemoryLoop = null
+  var emrgLoop = null
   
   for (var i = 0; i < cues.length; i++) {
-    var cue = cues[i];
+    var cue = cues[i]
     if (isLoop(cue)) {
-      var n = normalize(cue.name || "");
-      var normalizedEmrgName = normalize(CONFIG.cueTypes.EMERGENCY.name);
-      var isEmrg = (n === normalizedEmrgName || n.indexOf("emrg") !== -1 || n.indexOf("emergency") !== -1);
+      var n = normalize(cue.name || "")
+      var isEmrg = isEmergencyCue(n)  // ✅ NULL GUARD #1: safe EMRG detection
       
       if (isEmrg) {
-        emrgLoop = cue;
+        emrgLoop = cue
       }
       
       if (isMemoryCue(cue) && cue.activeLoop === true && !isEmrg) {
-        existingActiveMemoryLoop = cue;
-        _helpers.Log("Found existing active memory loop: \"" + cue.name + "\" at position " + cue.position);
+        existingActiveMemoryLoop = cue
+        _helpers.Log("Found existing active memory loop: \"" + cue.name + "\" at position " + cue.position)
       }
     }
   }
   
   for (var i = 0; i < cues.length; i++) {
-    var cue = cues[i];
+    var cue = cues[i]
     
     if (isLoop(cue)) {
-      var hadName = (cue.name || "") !== "";
-      var genericColorMap = mapToRekordboxColor(CONFIG.genericLoopColor, isMemoryCue(cue));
-      
-      if (cue.color !== genericColorMap.rekordboxColor) {
-        cue.color = genericColorMap.rekordboxColor;
-        changes.push("Loop[" + i + "] \"" + cue.name + "\": color -> " + genericColorMap.rekordboxColor);
+      var hadName = (cue.name || "") !== ""
+      var isMixIn = matchesMixIn(cue.name)
+      var isMixOut = matchesMixOut(cue.name)
+
+      if (isMixIn) {
+        enforceMixMarker(cue, CONFIG.mixMarkers.IN, "MIX IN", changes, i)
+        hadName = true
+      } else if (isMixOut) {
+        enforceMixMarker(cue, CONFIG.mixMarkers.OUT, "MIX OUT", changes, i)
+        hadName = true
+      } else {
+        var genericColorMap = mapToRekordboxColor(CONFIG.genericLoopColor, isMemoryCue(cue))
+
+        if (cue.color !== genericColorMap.rekordboxColor) {
+          cue.color = genericColorMap.rekordboxColor
+          changes.push("Loop[" + i + "] \"" + cue.name + "\": color -> " + genericColorMap.rekordboxColor)
+        }
       }
       
       if (!hadName) {
         if (cue.position < 8) {
-          cue.name = "Loop";
-          changes.push("Loop[" + i + "] \"Loop\": named (hot)");
+          cue.name = "Loop"
+          changes.push("Loop[" + i + "] \"Loop\": named (hot)")
         } else {
-          cue.name = applyMemoryFormat("Loop");
-          setMemoryCue(cue);
-          changes.push("Loop[" + i + "] \"" + cue.name + "\": named (memory)");
+          cue.name = applyMemoryFormat("Loop")
+          setMemoryCue(cue)
+          changes.push("Loop[" + i + "] \"" + cue.name + "\": named (memory)")
         }
       } else {
-        var oldLoopName = cue.name;
-        var legacyBase = extractLegacyFormat(oldLoopName);
+        var oldLoopName = cue.name
+        var legacyBase = extractLegacyFormat(oldLoopName)
         if (legacyBase !== null) {
-          cue.name = applyMemoryFormat(legacyBase);
-          changes.push("Loop[" + i + "]: name \"" + oldLoopName + "\" -> \"" + cue.name + "\"");
+          cue.name = applyMemoryFormat(legacyBase)
+          changes.push("Loop[" + i + "]: name \"" + oldLoopName + "\" -> \"" + cue.name + "\"")
         }
         if (hasMemoryFormat(cue.name) && !isMemoryCue(cue)) {
-          setMemoryCue(cue);
-          changes.push("Loop[" + i + "]: set as memory cue");
+          setMemoryCue(cue)
+          changes.push("Loop[" + i + "]: set as memory cue")
         }
-        _helpers.Log("Loop[" + i + "] \"" + cue.name + "\": keeping name");
+        _helpers.Log("Loop[" + i + "] \"" + cue.name + "\": keeping name")
       }
       
-      var n = normalize(cue.name || "");
-      var normalizedEmrgName = normalize(CONFIG.cueTypes.EMERGENCY.name);
-      var isEmrg = (n === normalizedEmrgName || n.indexOf("emrg") !== -1 || n.indexOf("emergency") !== -1);
+      var n = normalize(cue.name || "")
+      var isEmrg = isEmergencyCue(n)  // ✅ NULL GUARD #1: safe EMRG detection
       
       if (isEmrg && isMemoryCue(cue)) {
-        var emrgConfig = getCueTypeConfig("EMERGENCY");
+        var emrgConfig = getCueTypeConfig("EMERGENCY")
         if (emrgConfig) {
-          var emrgColorMap = mapToRekordboxColor(emrgConfig.color, true);
-          cue.color = emrgColorMap.rekordboxColor;
+          var emrgColorMap = mapToRekordboxColor(emrgConfig.color, true)
+          cue.color = emrgColorMap.rekordboxColor
         }
         
         if (existingActiveMemoryLoop !== null && existingActiveMemoryLoop !== cue) {
-          _helpers.Log("EMRG loop found but another memory loop (\"" + existingActiveMemoryLoop.name + "\") is already active - leaving EMRG inactive");
+          _helpers.Log("EMRG loop found but another memory loop (\"" + existingActiveMemoryLoop.name + "\") is already active - leaving EMRG inactive")
         } else if (cue.activeLoop !== true) {
-          cue.activeLoop = true;
-          changes.push("Loop[" + i + "] EMRG: set as active loop");
-          _helpers.Log("EMRG loop activated");
+          cue.activeLoop = true
+          changes.push("Loop[" + i + "] EMRG: set as active loop")
+          _helpers.Log("EMRG loop activated")
         } else {
-          _helpers.Log("EMRG loop already active");
+          _helpers.Log("EMRG loop already active")
         }
       }
     }
   }
+
   
   // ============================================================================
   // PHASE 5: POSITION SORTING & NORMALIZATION (FIX #6: Documented)
@@ -1902,64 +2173,66 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
   // PRODUCES: Sorted cuepoints with correct positions/types
   // CONSUMED BY: Phase 6 (Template Evaluation) - MUST complete first
   
-  _helpers.Log("\n--- PHASE 5: POSITION SORTING ---");
-  var mixInCue = null;
-  var mixOutCue = null;
-  var d1Cue = null;
-  var d2Cue = null;
-  
-  for (var i = 0; i < cues.length; i++) {
-    var cueName = cues[i].name || "";
-    if (matchesMixIn(cueName)) mixInCue = cues[i];
-    else if (matchesMixOut(cueName)) mixOutCue = cues[i];
-    else {
-      var d1Config = getCueTypeConfig("DROP1");
-      var d2Config = getCueTypeConfig("DROP2");
-      if (d1Config && cueName === d1Config.name) d1Cue = cues[i];
-      else if (d2Config && cueName === d2Config.name) d2Cue = cues[i];
+  _helpers.Log("\n--- PHASE 5: POSITION SORTING ---")
+
+var mixInCue = null
+var mixOutCue = null
+var d1Cue = null
+var d2Cue = null
+
+// Pull configs once (avoid re-fetching inside the loop)
+var d1Config = getCueTypeConfig("DROP1")
+var d2Config = getCueTypeConfig("DROP2")
+
+for (var i = 0; i < cues.length; i++) {
+  var cue = cues[i]
+
+  // IMPORTANT: cues can be null in Lexicon arrays, so guard before reading properties
+  if (cue) {
+    var cueName = cue.name || ""
+
+    if (matchesMixIn(cueName)) {
+      mixInCue = cue
+    } else if (matchesMixOut(cueName)) {
+      mixOutCue = cue
+    } else {
+      // Detect D1/D2 hot cues by their configured standardized names
+      if (d1Config && cueName === d1Config.name) {
+        d1Cue = cue
+      } else if (d2Config && cueName === d2Config.name) {
+        d2Cue = cue
+      }
     }
   }
+}
+
   
-  // FIX #1: ALWAYS apply MIX IN/OUT colors
+    // FIX #1: MIX markers are HOT-only (never memory) and may be cue OR loop.
+  // Enforce canonical name + configured color for both cues and loops.
   if (mixInCue !== null && CONFIG.mixMarkers.IN.enabled) {
-    var mixInConfig = CONFIG.mixMarkers.IN;
-    
-    // Handle type mismatch: convert to correct type if needed
-    if (!isMemoryCue(mixInCue) && mixInConfig.isMemory) {
-      setMemoryCue(mixInCue);
-    } else if (isMemoryCue(mixInCue) && !mixInConfig.isMemory) {
-      clearMemoryCue(mixInCue);
-    }
-    
-    // ALWAYS apply the configured color
-    var mixInColorMap = mapToRekordboxColor(mixInConfig.color, mixInConfig.isMemory);
-    mixInCue.color = mixInColorMap.rekordboxColor;
-    
-    _helpers.Log("  ✅ MIX IN [0] updated: \"" + mixInCue.name + "\" → " + mixInCue.color);
+    enforceMixMarker(mixInCue, CONFIG.mixMarkers.IN, "MIX IN", changes, mixInCue.position)
+    _helpers.Log("  ✅ MIX IN [0] enforced: \"" + CONFIG.mixMarkers.IN.name + "\" → " + mixInCue.color)
   }
 
-  // Apply same fix for MIX OUT:
   if (mixOutCue !== null && CONFIG.mixMarkers.OUT.enabled) {
-    var mixOutConfig = CONFIG.mixMarkers.OUT;
-    
-    if (!isMemoryCue(mixOutCue) && mixOutConfig.isMemory) {
-      setMemoryCue(mixOutCue);
-    } else if (isMemoryCue(mixOutCue) && !mixOutConfig.isMemory) {
-      clearMemoryCue(mixOutCue);
-    }
-    
-    var mixOutColorMap = mapToRekordboxColor(mixOutConfig.color, mixOutConfig.isMemory);
-    mixOutCue.color = mixOutColorMap.rekordboxColor;
-    
-    _helpers.Log("  ✅ MIX OUT [1] updated: \"" + mixOutCue.name + "\" → " + mixOutCue.color);
+    enforceMixMarker(mixOutCue, CONFIG.mixMarkers.OUT, "MIX OUT", changes, mixOutCue.position)
+    _helpers.Log("  ✅ MIX OUT [1] enforced: \"" + CONFIG.mixMarkers.OUT.name + "\" → " + mixOutCue.color)
   }
+
 
   
-  var hotCues = [];
-  var memoryCues = [];
-  for (var i = 0; i < cues.length; i++) {
-    if (isMemoryCue(cues[i])) memoryCues.push(cues[i]);
-    else hotCues.push(cues[i]);
+  // Build hot/memory working sets (safe against nulls)
+  var hotCues = []
+  var memoryCues = []
+
+  for (var i = 0; i < cuesSanitized.length; i++) {
+    var cue = cuesSanitized[i]
+
+    if (isMemoryCue(cue)) {
+      memoryCues.push(cue)
+    } else {
+      hotCues.push(cue)
+    }
   }
   
   _helpers.Log("Found " + hotCues.length + " hot, " + memoryCues.length + " memory");
@@ -1992,23 +2265,25 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
     usedHotCues.push(d2Cue);
   }
   
-  // Find EMRG memory loop
-  var emrgConfig = getCueTypeConfig("EMERGENCY");
-  var emrgFound = false;
-  if (emrgConfig) {
-    for (var i = 0; i < memoryCues.length && !emrgFound; i++) {
-      var cue = memoryCues[i];
-      var cueName = normalize(cue.name || "");
-      var normalizedEmrgName = normalize(CONFIG.cueTypes.EMERGENCY.name);
-      var isEmrg = (cueName === normalizedEmrgName || cueName.indexOf("emrg") !== -1 || cueName.indexOf("emergency") !== -1);
-      
-      if (isEmrg && isLoop(cue)) {
-        emrgMemoryLoop = cue;
-        _helpers.Log("Found EMRG memory loop for HOT EMRG mirror: \"" + cue.name + "\" (start: " + cue.startTime + ", end: " + cue.endTime + ")");
-        emrgFound = true;
+    // Find EMRG memory loop
+    var emrgConfig = getCueTypeConfig("EMERGENCY");
+    var emrgFound = false;
+    if (emrgConfig) {
+      for (var i = 0; i < memoryCues.length && !emrgFound; i++) {
+        var cue = memoryCues[i];
+        if (cue !== null) {  // ✅ NULL GUARD #2: guard against null before processing
+          var cueName = normalize(cue.name || "");
+          var isEmrg = isEmergencyCue(cueName);  // ✅ NULL GUARD #2: safe EMRG detection
+          
+          if (isEmrg && isLoop(cue)) {
+            emrgMemoryLoop = cue;
+            _helpers.Log("Found EMRG memory loop for HOT EMRG mirror: \"" + cue.name + "\" (start: " + cue.startTime + ", end: " + cue.endTime + ")");
+            emrgFound = true;
+          }
+        }
       }
     }
-  }
+  
   
   // Find or create HOT EMRG at [7]
   var existingHotEmrg = null;
@@ -2047,11 +2322,12 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
         endTime: emrgMemoryLoop.endTime,
         color: hotEmrgColorMap.rekordboxColor,
         type: "5",
-        data: {}
+        data: {
+          rekordbox: {
+          originalNum: 0  // Hot cue, not memory
+          }
+        }
       };
-
-      // Set HOT EMRG to Hot Cue =  data.rekordbox.originalNum = 0
-      clearMemoryCue(newHotEmrg);  
       
       sortedHotCues[hotEmrgConfig.reservedPosition] = newHotEmrg;
       changes.push("HotEmrg[" + hotEmrgConfig.reservedPosition + "]: created mirror loop \"" + hotEmrgConfig.name + "\" (start: " + newHotEmrg.startTime + ", end: " + newHotEmrg.endTime + ")");
@@ -2063,11 +2339,13 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
   
   var remainingHotCues = [];
   for (var i = 0; i < hotCues.length; i++) {
-    var used = false;
-    for (var j = 0; j < usedHotCues.length; j++) {
-      if (hotCues[i] === usedHotCues[j]) used = true;
-    }
+    if (hotCues[i] !== null) {
+      var used = false;
+      for (var j = 0; j < usedHotCues.length; j++) {
+        if (hotCues[i] === usedHotCues[j]) used = true;
+        }
     if (!used) remainingHotCues.push(hotCues[i]);
+    }
   }
   
   // Build list of available slots
@@ -2095,7 +2373,7 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
     var cue = memoryCues[i];
     if (cue !== null) {
       var cueName = normalize(cue.name || "");
-      var isEmrg = (cueName.indexOf("emrg") !== -1 || cueName.indexOf("emergency") !== -1);
+      var isEmrg = isEmergencyCue(cueName);  // ✅ NULL GUARD #3: safe EMRG detection
       if (isEmrg && isLoop(cue)) {
         emrgMemoryLoopForArray = cue;
       } else {
@@ -2107,10 +2385,10 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
   // Sort other memory cues by startTime
   for (var i = 0; i < otherMemoryCues.length - 1; i++) {
     for (var j = 0; j < otherMemoryCues.length - 1 - i; j++) {
-      if (otherMemoryCues[j].startTime > otherMemoryCues[j + 1].startTime) {
-        var temp = otherMemoryCues[j];
-        otherMemoryCues[j] = otherMemoryCues[j + 1];
-        otherMemoryCues[j + 1] = temp;
+    if (otherMemoryCues[j] !== null && otherMemoryCues[j + 1] !== null && otherMemoryCues[j].startTime > otherMemoryCues[j + 1].startTime) {
+      var temp = otherMemoryCues[j];
+      otherMemoryCues[j] = otherMemoryCues[j + 1];
+      otherMemoryCues[j + 1] = temp;
       }
     }
   }
@@ -2138,7 +2416,67 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
     newCuepoints.push(otherMemoryCues[i]);
   }
 
-  track.cuepoints = newCuepoints;
+  // Guardrail: ensure no original cues are lost before overwriting track.cuepoints
+var missingCues = []
+for (var i = 0; i < cuesSanitized.length; i++) {
+  var originalCue = cuesSanitized[i]
+  var found = false
+
+  for (var j = 0; j < newCuepoints.length; j++) {
+    if (newCuepoints[j] === originalCue) {
+      found = true
+    }
+  }
+
+  if (!found) {
+    missingCues.push(originalCue)
+  }
+}
+
+if (missingCues.length > 0) {
+  _helpers.Log("🔴 ERROR: Phase 5 would drop " + missingCues.length + " existing cue(s). Aborting track update.")
+
+  // Detailed per-cue dump (null-safe)
+  for (var k = 0; k < missingCues.length; k++) {
+    var c = missingCues[k]
+
+    var cName = "(no name)"
+    var cStart = "(no startTime)"
+    var cPos = "(no position)"
+    var cType = "(no type)"
+    var cIsMem = "(unknown memory)"
+    var cIsLoop = "(unknown loop)"
+
+    if (c) {
+      if (c.name !== undefined && c.name !== null && c.name !== "") {
+        cName = c.name
+      }
+
+      if (c.startTime !== undefined && c.startTime !== null) {
+        cStart = c.startTime
+      }
+
+      if (c.position !== undefined && c.position !== null) {
+        cPos = c.position
+      }
+
+      if (c.type !== undefined && c.type !== null) {
+        cType = c.type
+      }
+
+      cIsMem = isMemoryCue(c) ? "memory" : "hot"
+      cIsLoop = isLoop(c) ? "loop" : "cue"
+    }
+
+    _helpers.Log("  ❌ Missing cue[" + k + "]: name=\"" + cName + "\", startTime=" + cStart + ", position=" + cPos + ", type=" + cType + ", " + cIsMem + ", " + cIsLoop)
+  }
+
+  setTrackCustomTag(track, "error")
+  hadError = true
+} else {
+  track.cuepoints = newCuepoints
+}
+
 
   logDiagnostic(track, "AFTER POSITION ASSIGNMENT");
   
@@ -2151,69 +2489,90 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
     _helpers.Log("No changes made.");
   }
   
-  // ============================================================================
+   // ============================================================================
   // PHASE 6: TEMPLATE EVALUATION
   // ============================================================================
   // DEPENDS ON: Phase 5 having completed successfully
   //   - Expects: cuepoints already sorted by position
   //   - Expects: cue.data.rekordbox.originalNum correctly set
   //   - Expects: Colors already mapped to Rekordbox format
-  
+
   if (!hadError) {
-    _helpers.Log("\n--- PHASE 6: TEMPLATE EVALUATION ---");
-    var evaluation = evaluateTrackCompleteness(track.cuepoints);
-    
-    var introConfig = getCueTypeConfig("INTRO");
-    var d1Config = getCueTypeConfig("DROP1");
-    var d2Config = getCueTypeConfig("DROP2");
-    var brkdConfig = getCueTypeConfig("BREAKDOWN");
-    var endConfig = getCueTypeConfig("END");
-    var emrgConfig = getCueTypeConfig("EMERGENCY");
-    var hotEmrgConfig = getCueTypeConfig("HOT_EMERGENCY");
-    var d1m32 = getMinus32Config("DROP1");
-    var d2m32 = getMinus32Config("DROP2");
-    var brkdm32 = getMinus32Config("BREAKDOWN");
-    var endm32 = getMinus32Config("END");
-    
-    _helpers.Log("Required cues present: " + evaluation.presentCount + "/" + evaluation.requiredCount);
-    _helpers.Log("Partial threshold: " + (CONFIG.templateEvaluation.partialThreshold * 100) + "%");
-    if (introConfig) _helpers.Log("  " + introConfig.name + ": " + (evaluation.required.intro ? "YES ✓" : "NO ✗"));
-    if (d1Config) _helpers.Log("  " + d1Config.name + ": " + (evaluation.required.d1 ? "YES ✓" : "NO ✗"));
-    if (d1m32) _helpers.Log("  " + d1m32.name + ": " + (evaluation.required.d132 ? "YES ✓" : "NO ✗"));
-    if (brkdConfig) _helpers.Log("  " + brkdConfig.name + ": " + (evaluation.required.brkd ? "YES ✓" : "NO ✗"));
-    if (brkdm32) _helpers.Log("  " + brkdm32.name + ": " + (evaluation.required.brkd32 ? "YES ✓" : "NO ✗"));
-    if (d2Config) _helpers.Log("  " + d2Config.name + ": " + (evaluation.required.d2 ? "YES ✓" : "NO ✗"));
-    if (d2m32) _helpers.Log("  " + d2m32.name + ": " + (evaluation.required.d232 ? "YES ✓" : "NO ✗"));
-    if (endConfig) _helpers.Log("  " + endConfig.name + ": " + (evaluation.required.end ? "YES ✓" : "NO ✗"));
-    if (endm32) _helpers.Log("  " + endm32.name + ": " + (evaluation.required.end32 ? "YES ✓" : "NO ✗"));
-    if (hotEmrgConfig) _helpers.Log("  " + hotEmrgConfig.name + " Loop [" + hotEmrgConfig.reservedPosition + "]: " + (evaluation.required.hotEmrgLoop ? "YES ✓" : "NO ✗"));
-    if (emrgConfig) _helpers.Log("  " + emrgConfig.name + " Memory Loop [" + emrgConfig.reservedPosition + "]: " + (evaluation.required.emrgLoop ? "YES ✓" : "NO ✗"));
-    
-    var hotEmrgPresent = evaluation.required.hotEmrgLoop;
-    var memoryEmrgPresent = evaluation.required.emrgLoop;
-    
-    if (hotEmrgPresent && memoryEmrgPresent) {
-      _helpers.Log("\n✓ Template Status: COMPLETE");
-      setTrackCustomTag(track, "complete");
-    } else if (evaluation.mostPresent) {
-      _helpers.Log("\n⚠ Template Status: PARTIAL");
-      setTrackCustomTag(track, "partial");
+    _helpers.Log("\n--- PHASE 6: TEMPLATE EVALUATION ---")
+
+    var evaluation = null;
+
+    try {
+      evaluation = evaluateTrackCompleteness(track.cuepoints || [])
+    } catch (e) {
+      _helpers.Log("✗ Template evaluation crashed: " + (e && e.message ? e.message : e))
+      setTrackCustomTag(track, "error")
+      hadError = true
+    }
+
+
+    // Hard guard: if evaluation fails for any reason, do not crash the whole run
+    if (!evaluation) {
+      _helpers.Log("✗ Template Status: ERROR (evaluation returned null/undefined)")
+      setTrackCustomTag(track, "error")
+      hadError = true
     } else {
-      _helpers.Log("\n✗ Template Status: ERROR (below " + (CONFIG.templateEvaluation.partialThreshold * 100) + "% threshold)");
-      setTrackCustomTag(track, "error");
+      // CRITICAL: define locals so Phase 6 can never throw ReferenceError on bare identifiers
+      var presentCount = (typeof evaluation.presentCount === "number") ? evaluation.presentCount : 0
+      var requiredCount = (typeof evaluation.requiredCount === "number") ? evaluation.requiredCount : 0
+
+      var introConfig = getCueTypeConfig("INTRO")
+      var d1Config = getCueTypeConfig("DROP1")
+      var d2Config = getCueTypeConfig("DROP2")
+      var brkdConfig = getCueTypeConfig("BREAKDOWN")
+      var endConfig = getCueTypeConfig("END")
+      var emrgConfig = getCueTypeConfig("EMERGENCY")
+      var hotEmrgConfig = getCueTypeConfig("HOT_EMERGENCY")
+      var d1m32 = getMinus32Config("DROP1")
+      var d2m32 = getMinus32Config("DROP2")
+      var brkdm32 = getMinus32Config("BREAKDOWN")
+      var endm32 = getMinus32Config("END")
+
+      _helpers.Log("Required cues present: " + presentCount + "/" + requiredCount)
+      _helpers.Log("Partial threshold: " + (CONFIG.templateEvaluation.partialThreshold * 100) + "%")
+
+      if (introConfig) { _helpers.Log("  " + introConfig.name + ": " + (evaluation.required.intro ? "YES ✓" : "NO ✗")) }
+      if (d1Config) { _helpers.Log("  " + d1Config.name + ": " + (evaluation.required.d1 ? "YES ✓" : "NO ✗")) }
+      if (d1m32) { _helpers.Log("  " + d1m32.name + ": " + (evaluation.required.d132 ? "YES ✓" : "NO ✗")) }
+      if (brkdConfig) { _helpers.Log("  " + brkdConfig.name + ": " + (evaluation.required.brkd ? "YES ✓" : "NO ✗")) }
+      if (brkdm32) { _helpers.Log("  " + brkdm32.name + ": " + (evaluation.required.brkd32 ? "YES ✓" : "NO ✗")) }
+      if (d2Config) { _helpers.Log("  " + d2Config.name + ": " + (evaluation.required.d2 ? "YES ✓" : "NO ✗")) }
+      if (d2m32) { _helpers.Log("  " + d2m32.name + ": " + (evaluation.required.d232 ? "YES ✓" : "NO ✗")) }
+      if (endConfig) { _helpers.Log("  " + endConfig.name + ": " + (evaluation.required.end ? "YES ✓" : "NO ✗")) }
+      if (endm32) { _helpers.Log("  " + endm32.name + ": " + (evaluation.required.end32 ? "YES ✓" : "NO ✗")) }
+      if (hotEmrgConfig) { _helpers.Log("  " + hotEmrgConfig.name + " Loop [" + hotEmrgConfig.reservedPosition + "]: " + (evaluation.required.hotEmrgLoop ? "YES ✓" : "NO ✗")) }
+      if (emrgConfig) { _helpers.Log("  " + emrgConfig.name + " Memory Loop [" + emrgConfig.reservedPosition + "]: " + (evaluation.required.emrgLoop ? "YES ✓" : "NO ✗")) }
+
+      // Status is based on ALL enabled/required cues (your intended logic)
+      if (evaluation.allPresent) {
+        _helpers.Log("\n✓ Template Status: COMPLETE")
+        setTrackCustomTag(track, "complete")
+      } else if (evaluation.mostPresent) {
+        _helpers.Log("\n⚠ Template Status: PARTIAL")
+        setTrackCustomTag(track, "partial")
+      } else {
+        _helpers.Log("\n✗ Template Status: ERROR (below " + (CONFIG.templateEvaluation.partialThreshold * 100) + "% threshold)")
+        setTrackCustomTag(track, "error")
+      }
     }
   }
-  
-  if (!hadError) {
-    tracksUpdated++;
-  }
-}
-}
 
+  
+    if (!hadError) {
+      tracksUpdated++;
+    }
+  }
+
+}
 
 
 _helpers.Log("\n\n" + headerSep);
-_helpers.Log("### SET REKORDBOX CUEPOINT TEMPLATE v2.0 - COMPLETE");
+_helpers.Log("### SET REKORDBOX CUEPOINT TEMPLATE " + PLUGIN_VERSION +  " - COMPLETE");
 _helpers.Log(headerSep);
 _helpers.Log("✓ Updated: " + tracksUpdated);
 _helpers.Log("✗ Skipped: " + tracksSkipped);
