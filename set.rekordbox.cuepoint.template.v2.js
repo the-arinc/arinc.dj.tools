@@ -1,5 +1,5 @@
 /**
- * Set Rekordbox Cuepoint Template v2.0.1
+ * Set Rekordbox Cuepoint Template v2.0.5
  * ============================================================================
  * Standardizes DJ track cuepoints for CDJ2000NXS2+ workflow with Rekordbox integration
  * 
@@ -41,144 +41,70 @@
  * ============================================================================
  */
 // Version of plugin to ensure running latest for diagnostic purposes in the logfile.
-const PLUGIN_VERSION = "v2.0.4";
+const PLUGIN_VERSION = "v2.0.5";
 
 const typeMap = {"1": "Normal cue", "2": "Fade-in", "3": "Fade-out", "4": "Load marker", "5": "Loop"};
 
 
 
 // ============================================================================
-// REKORDBOX COLOR DEFINITIONS
+// CDJ-COMPATIBLE COLOR DEFINITIONS (LEXICON TERMINOLOGY)
 // ============================================================================
 
 /**
- * Valid Rekordbox color palettes
- * Memory cues have a limited color palette compared to hot cues
+ * CDJ-compatible color palettes defined in Lexicon color enum terms
+ * These are the ONLY colors this plugin will write to cue.color
+ * Lexicon handles RGB conversion when syncing to Rekordbox/CDJs
+ * 
+ * Memory cues: 9 colors (limited CDJ palette)
+ * Hot cues: 16 colors (full CDJ palette)
  */
-const REKORDBOX_COLORS = {
-  // Valid colors for MEMORY CUES (limited palette - 9 colors)
-  memory: ["pink", "red", "orange", "yellow", "green", "aqua", "blue", "purple", "no color"],
-  
-  // Valid colors for HOT CUES (full palette - 16 colors)
-  hot: ["magenta", "purple", "purple light", "blue", "blue dark", "cyan", "cyan dark", 
-        "teal", "teal dark", "green", "lime", "yellow", "yellow dark", "orange", "red", "hot pink"]
+const CDJ_COMPATIBLE_COLORS = {
+  // Valid Lexicon colors for MEMORY CUES (9 colors compatible with CDJs)
+  memory: [
+    "magenta",      // Pink on CDJs
+    "red",          // Red on CDJs
+    "orange",       // Orange on CDJs
+    "yellow",       // Yellow on CDJs
+    "green",        // Green on CDJs
+    "aqua",         // Aqua/Cyan on CDJs
+    "blue",          // Blue on CDJs
+    "violet",       // Purple on CDJs
+    "white"         // No color on CDJs
+  ],
+
+  // Valid Lexicon colors for HOT CUES (16 colors compatible with CDJs)
+  hot: [
+    "magenta",      // Magenta on CDJs
+    "violet",       // Purple on CDJs
+    "violet_light", // Light purple on CDJs
+    "blue",         // Blue on CDJs
+    "blue_dark",    // Dark blue on CDJs
+    "aqua",         // Cyan on CDJs
+    "aqua_dark",    // Dark cyan on CDJs
+    "teal",         // Teal on CDJs
+    "green_dark",   // Dark teal on CDJs
+    "green",        // Green on CDJs
+    "lime",         // Lime on CDJs
+    "yellow",       // Yellow on CDJs
+    "yellow_dark",  // Dark yellow on CDJs
+    "orange",       // Orange on CDJs
+    "red",          // Red on CDJs
+    "magenta_red"   // Hot pink on CDJs
+  ]
 };
 
 /**
- * Lexicon color definitions (accepted by API)
+ * All valid Lexicon color enums (for reference)
+ * Plugin will normalize any color to nearest CDJ-compatible equivalent
  */
 const LEXICON_COLORS = [
-  "red_dark", "red", "red_light", "red_orange", "orange", "beige", 
-  "yellow_dark", "yellow", "lime", "green_light", "green", "green_dark", 
-  "teal", "aqua", "aqua_dark", "blue_light", "blue", "blue_dark", 
-  "blue_violet", "violet", "violet_light", "magenta", "magenta_dark", 
+  "red_dark", "red", "red_light", "red_orange", "orange", "beige",
+  "yellow_dark", "yellow", "lime", "green_light", "green", "green_dark",
+  "teal", "aqua", "aqua_dark", "blue_light", "blue", "blue_dark",
+  "blue_violet", "violet", "violet_light", "magenta", "magenta_dark",
   "magenta_red", "grey_light", "grey_dark", "black", "white"
 ];
-
-/**
- * Rekordbox color → Lexicon color mapping (for reference and reverse lookup)
- */
-const REKORDBOX_TO_LEXICON = {
-  hotCue: {
-    "magenta": "magenta",
-    "purple": "violet",
-    "purple light": "violet_light",
-    "blue": "blue",
-    "blue dark": "blue_dark",
-    "cyan": "aqua",
-    "cyan dark": "aqua_dark",
-    "teal": "teal",
-    "teal dark": "green_dark",
-    "green": "green",
-    "lime": "lime",
-    "yellow": "yellow",
-    "yellow dark": "yellow_dark",
-    "orange": "orange",
-    "red": "red",
-    "hot pink": "magenta_red"
-  },
-  memoryCue: {
-    "pink": "magenta",
-    "red": "red",
-    "orange": "orange",
-    "yellow": "yellow",
-    "green": "green",
-    "aqua": "aqua",
-    "blue": "blue",
-    "purple": "violet",
-    "no color": "white"
-  }
-};
-
-/**
- * Lexicon color → Rekordbox color mapping
- * Maps all Lexicon colors to their nearest Rekordbox equivalents
- */
-const LEXICON_TO_REKORDBOX = {
-  // Mapping to Rekordbox HOT CUE colors (16 colors)
-  hotCue: {
-    "red_dark": "red",
-    "red": "red",
-    "red_light": "hot pink",
-    "red_orange": "orange",
-    "orange": "orange",
-    "beige": "yellow",
-    "yellow_dark": "yellow dark",
-    "yellow": "yellow",
-    "lime": "lime",
-    "green_light": "lime",
-    "green": "green",
-    "green_dark": "teal dark",
-    "teal": "teal",
-    "aqua": "cyan",
-    "aqua_dark": "cyan dark",
-    "blue_light": "blue",
-    "blue": "blue",
-    "blue_dark": "blue dark",
-    "blue_violet": "purple",
-    "violet": "purple",
-    "violet_light": "purple light",
-    "magenta": "magenta",
-    "magenta_dark": "magenta",
-    "magenta_red": "hot pink",
-    "grey_light": "purple light",
-    "grey_dark": "blue dark",
-    "black": "blue dark",
-    "white": "purple light"
-  },
-  
-  // Mapping to Rekordbox MEMORY CUE colors (9 colors)
-  memoryCue: {
-    "red_dark": "red",
-    "red": "red",
-    "red_light": "pink",
-    "red_orange": "orange",
-    "orange": "orange",
-    "beige": "yellow",
-    "yellow_dark": "yellow",
-    "yellow": "yellow",
-    "lime": "green",
-    "green_light": "green",
-    "green": "green",
-    "green_dark": "green",
-    "teal": "aqua",
-    "aqua": "aqua",
-    "aqua_dark": "aqua",
-    "blue_light": "blue",
-    "blue": "blue",
-    "blue_dark": "blue",
-    "blue_violet": "purple",
-    "violet": "purple",
-    "violet_light": "purple",
-    "magenta": "pink",
-    "magenta_dark": "pink",
-    "magenta_red": "pink",
-    "grey_light": "no color",
-    "grey_dark": "purple",
-    "black": "purple",
-    "white": "no color"
-  }
-};
 
 // ============================================================================
 // CUE POSITION CONSTANTS (FIX #3)
@@ -237,7 +163,7 @@ const CONFIG = {
       enabled: true,          // Set false to disable this cue type entirely
       name: "D1",
       isMemory: false,        // Hot cue by default (set true to make memory)
-      color: "green",         // Lexicon color - will be mapped to Rekordbox
+      color: "green",         // Lexicon color (CDJ-compatible)
       reservedPosition: CUE_POSITIONS.DROP1,
       // Alternate names this cue might be called (for recognition)
       aliases: ["drop 1", "drop1"]
@@ -246,7 +172,7 @@ const CONFIG = {
       enabled: true,          // Set false to disable this cue type entirely
       name: "D2",
       isMemory: false,        // Hot cue by default (set true to make memory)
-      color: "yellow",        // Lexicon color - will be mapped to Rekordbox
+      color: "yellow",        // Lexicon color (CDJ-compatible)
       reservedPosition: CUE_POSITIONS.DROP2,
       aliases: ["drop 2", "drop2"]
     },
@@ -254,28 +180,28 @@ const CONFIG = {
       enabled: true,          // Set false to disable this cue type entirely
       name: "INTRO",
       isMemory: true,         // Memory cue by default (set false to make hot)
-      color: "blue",          // Lexicon color - will be mapped to Rekordbox
+      color: "blue",          // Lexicon color (CDJ-compatible)
       aliases: ["start", "start cue"]
     },
     BREAKDOWN: {
       enabled: true,          // Set false to disable this cue type entirely
       name: "BRKD",
       isMemory: true,         // Memory cue by default (set false to make hot)
-      color: "violet",        // Lexicon color - will be mapped to Rekordbox
+      color: "violet",        // Lexicon color (CDJ-compatible)
       aliases: ["breakdown", "break"]
     },
     END: {
       enabled: true,          // Set false to disable this cue type entirely
       name: "END",
       isMemory: true,         // Memory cue by default (set false to make hot)
-      color: "red",           // Lexicon color - will be mapped to Rekordbox
+      color: "red",           // Lexicon color (CDJ-compatible)
       aliases: ["outro", "end / fade-out", "end/fade-out"]
     },
     EMERGENCY: {
       enabled: true,          // Set false to disable this cue type entirely
       name: "EMRG",
       isMemory: true,         // Always memory loop
-      color: "orange",        // Lexicon color - will be mapped to Rekordbox
+      color: "orange",        // Lexicon color (CDJ-compatible)
       isLoop: true,
       reservedPosition: CUE_POSITIONS.EMRG,
       aliases: ["emergency", "end loop"]
@@ -284,7 +210,7 @@ const CONFIG = {
       enabled: true,          // Set false to disable HOT EMRG creation
       name: "HOT EMRG",
       isMemory: false,        // Always hot loop
-      color: "orange",        // Lexicon color - will be mapped to Rekordbox
+      color: "orange",        // Lexicon color (CDJ-compatible)
       isLoop: true,
       reservedPosition: CUE_POSITIONS.HOT_EMRG
     }
@@ -328,6 +254,7 @@ const CONFIG = {
   blankDropDetection: {
     enabled: true,           // Set false to disable blank drop pattern detection
     // Define the expected color pattern for blank drops (4 cues in sequence)
+    // Colors specified in Lexicon enum format
     colorPattern: [
       ["violet", "purple", "violet_light"],  // Position [0] - accepts any of these colors
       ["green", "lime"],                      // Position [1] - accepts any of these colors
@@ -351,7 +278,7 @@ const CONFIG = {
   },
   
   // ========== GENERIC LOOP COLOR ==========
-  genericLoopColor: "orange"  // Lexicon color - will be mapped to Rekordbox
+  genericLoopColor: "orange"  // Lexicon color (CDJ-compatible)
 };
 
 
@@ -363,86 +290,116 @@ const CONFIG = {
 
 
 /**
- * Map Lexicon color to Rekordbox-compatible color based on cue type
- * @param {string} lexiconColor - Lexicon color name (e.g., "green", "violet_light")
+ * Normalize any Lexicon color to nearest CDJ-compatible Lexicon color
+ * @param {string} lexiconColor - Lexicon color name (e.g., "green", "violet_light", "beige")
  * @param {boolean} isMemory - True if memory cue, false if hot cue
- * @returns {Object} { rekordboxColor: string, wasConverted: boolean, originalColor: string }
+ * @returns {Object} { compatibleColor: string, wasNormalized: boolean, originalColor: string }
  */
-function mapToRekordboxColor(lexiconColor, isMemory) {
+function normalizeToCompatibleColor(lexiconColor, isMemory) {
   if (!lexiconColor) {
-    return { 
-      rekordboxColor: isMemory ? "no color" : "purple light", 
-      wasConverted: false, 
-      originalColor: lexiconColor 
+    return {
+      compatibleColor: isMemory ? "white" : "violet_light",
+      wasNormalized: false,
+      originalColor: lexiconColor
     };
   }
-  
+
   var normalized = lexiconColor.toLowerCase().replace(/ /g, "_");
-  var targetMap = isMemory ? LEXICON_TO_REKORDBOX.memoryCue : LEXICON_TO_REKORDBOX.hotCue;
-  var rekordboxColor = targetMap[normalized];
-  
-  if (!rekordboxColor) {
-    // Fallback if color not in map
-    rekordboxColor = isMemory ? "no color" : "purple light";
-    return { 
-      rekordboxColor: rekordboxColor, 
-      wasConverted: true, 
-      originalColor: lexiconColor 
+  var targetPalette = isMemory ? CDJ_COMPATIBLE_COLORS.memory : CDJ_COMPATIBLE_COLORS.hot;
+
+  // Check if color is already CDJ-compatible
+  var isCompatible = false;
+  for (var i = 0; i < targetPalette.length; i++) {
+    if (normalized === targetPalette[i]) {
+      isCompatible = true;
+    }
+  }
+
+  if (isCompatible) {
+    return {
+      compatibleColor: normalized,
+      wasNormalized: false,
+      originalColor: lexiconColor
     };
   }
-  
-  // Check if conversion was needed
-  var wasConverted = normalized !== rekordboxColor.toLowerCase().replace(/ /g, "_");
-  
-  return { 
-    rekordboxColor: rekordboxColor, 
-    wasConverted: wasConverted, 
-    originalColor: lexiconColor 
+
+  // Map unsupported Lexicon colors to nearest CDJ-compatible equivalent
+  var compatibleColor = normalized;
+
+  // Red family
+  if (normalized === "red_dark") { compatibleColor = "red" }
+  if (normalized === "red_light") { compatibleColor = isMemory ? "magenta" : "magenta_red" }
+  if (normalized === "red_orange") { compatibleColor = "orange" }
+
+  // Yellow family
+  if (normalized === "beige") { compatibleColor = "yellow" }
+  if (normalized === "green_light") { compatibleColor = isMemory ? "green" : "lime" }
+
+  // Blue family
+  if (normalized === "blue_light") { compatibleColor = "blue" }
+  if (normalized === "blue_violet") { compatibleColor = "violet" }
+
+  // Magenta family
+  if (normalized === "magenta_dark") { compatibleColor = "magenta" }
+
+  // Grey/Black/White family
+  if (normalized === "grey_light") { compatibleColor = isMemory ? "white" : "violet_light" }
+  if (normalized === "grey_dark") { compatibleColor = isMemory ? "violet" : "blue_dark" }
+  if (normalized === "black") { compatibleColor = isMemory ? "violet" : "blue_dark" }
+
+  // Ensure result is in the target palette
+  var finalIsCompatible = false;
+  for (var i = 0; i < targetPalette.length; i++) {
+    if (compatibleColor === targetPalette[i]) {
+      finalIsCompatible = true;
+    }
+  }
+
+  if (!finalIsCompatible) {
+    // Ultimate fallback
+    compatibleColor = isMemory ? "white" : "violet_light";
+  }
+
+  return {
+    compatibleColor: compatibleColor,
+    wasNormalized: true,
+    originalColor: lexiconColor
   };
 }
 
 
 
 /**
- * Apply Rekordbox color mapping to a cue
- * Logs conversion if memory cue is using hot cue color
+ * Normalize cue color to CDJ-compatible Lexicon color
+ * Ensures all cue.color values are valid Lexicon enums that work with CDJs
  * @param {Object} cue - Cue object
  * @param {number} index - Cue index for logging
  * @param {Array} changes - Changes array for logging
  * @returns {boolean} True if color was changed
  */
-function applyRekordboxColor(cue, index, changes) {
+function normalizeColor(cue, index, changes) {
   if (!cue || !cue.color) return false;
-  
+
   var isMem = isMemoryCue(cue);
-  var colorMapping = mapToRekordboxColor(cue.color, isMem);
-  
-  if (colorMapping.rekordboxColor !== cue.color) {
+  var colorResult = normalizeToCompatibleColor(cue.color, isMem);
+
+  if (colorResult.compatibleColor !== cue.color) {
     var oldColor = cue.color;
-    cue.color = colorMapping.rekordboxColor;
-    
-    var changeMsg = "Cue[" + index + "] \"" + (cue.name || "(unnamed)") + "\": color \"" + oldColor + "\" -> \"" + colorMapping.rekordboxColor + "\"";
-    
-    // Check if this was a memory cue using a hot-cue-only color
-    var validMemoryColors = REKORDBOX_COLORS.memory;
-    var isHotCueColor = true
-    for (var i = 0; i < validMemoryColors.length; i++) {
-      if (oldColor.toLowerCase() === validMemoryColors[i].toLowerCase()) {
-        isHotCueColor = false
-      }
-    }
-    
-    if (isMem && isHotCueColor && colorMapping.wasConverted) {
-      changeMsg += " (memory cue using hot cue color - mapped to nearest memory color)";
+    cue.color = colorResult.compatibleColor;
+
+    var changeMsg = "Cue[" + index + "] \"" + (cue.name || "(unnamed)") + "\": color \"" + oldColor + "\" -> \"" + colorResult.compatibleColor + "\"";
+
+    if (colorResult.wasNormalized) {
+      changeMsg += " (normalized to CDJ-compatible Lexicon color)";
       _helpers.Log("  ⚠️  " + changeMsg);
     } else {
-      _helpers.Log("  " + changeMsg);
+      _helpers.Log("     " + changeMsg);
     }
-    
+
     changes.push(changeMsg);
     return true;
   }
-  
+
   return false;
 }
 
@@ -1386,7 +1343,7 @@ function enforceMixMarker(cue, markerConfig, markerLabel, changes, ref) {
   }
 
   // Enforced color (HOT palette), even if this cue is a loop
-  var desiredColor = mapToRekordboxColor(markerConfig.color, false).rekordboxColor
+  var desiredColor = normalizeToCompatibleColor(markerConfig.color, false).compatibleColor
   if (cue.color !== desiredColor) {
     var oldColor = cue.color || "(no color)"
     cue.color = desiredColor
@@ -1599,7 +1556,7 @@ function evaluateTrackCompleteness(cues) {
     if (!config) {
       return null
     }
-    return mapToRekordboxColor(config.color, config.isMemory).rekordboxColor
+    return normalizeToCompatibleColor(config.color, config.isMemory).compatibleColor
   }
 
   var introConfig = getCueTypeConfig("INTRO")
@@ -1627,10 +1584,10 @@ function evaluateTrackCompleteness(cues) {
   var expectedMixInColor = null
   var expectedMixOutColor = null
   if (mixInConfig && mixInConfig.enabled) {
-    expectedMixInColor = mapToRekordboxColor(mixInConfig.color, false).rekordboxColor
+    expectedMixInColor = normalizeToCompatibleColor(mixInConfig.color, false).compatibleColor
   }
   if (mixOutConfig && mixOutConfig.enabled) {
-    expectedMixOutColor = mapToRekordboxColor(mixOutConfig.color, false).rekordboxColor
+    expectedMixOutColor = normalizeToCompatibleColor(mixOutConfig.color, false).compatibleColor
   }
 
   for (var i = 0; i < cues.length; i++) {
@@ -1905,11 +1862,11 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
     _helpers.Log("No legacy format defined - skipping migration");
   }
   
-  // Rekordbox color normalization
-  _helpers.Log("\n--- REKORDBOX COLOR NORMALIZATION ---");
+  // CDJ-compatible color normalization
+  _helpers.Log("\n--- CDJ-COMPATIBLE COLOR NORMALIZATION ---");
   for (var i = 0; i < cues.length; i++) {
     if (cues[i]) {  // ← Add this guard
-    applyRekordboxColor(cues[i], i, changes);
+    normalizeColor(cues[i], i, changes);
     }
   }
   
@@ -1963,32 +1920,32 @@ if (CONFIG.blankDropDetection.enabled && cues.length >= 4 && !blankDropProcessed
 
         if (d1m32) {
           cues[0].name = d1m32.name
-          var map0 = mapToRekordboxColor(d1m32.color, d1m32.isMemory)
-          cues[0].color = map0.rekordboxColor
+          var map0 = normalizeToCompatibleColor(d1m32.color, d1m32.isMemory)
+          cues[0].color = map0.compatibleColor
           if (d1m32.isMemory) { setMemoryCue(cues[0]) } else { clearMemoryCue(cues[0]) }
           changes.push("Cue[0] " + cues[0].name + " converted (" + cues[0].color + ", " + (d1m32.isMemory ? "memory" : "hot") + ")")
         }
 
         if (d1Config) {
           cues[1].name = d1Config.name
-          var map1 = mapToRekordboxColor(d1Config.color, d1Config.isMemory)
-          cues[1].color = map1.rekordboxColor
+          var map1 = normalizeToCompatibleColor(d1Config.color, d1Config.isMemory)
+          cues[1].color = map1.compatibleColor
           if (d1Config.isMemory) { setMemoryCue(cues[1]) } else { clearMemoryCue(cues[1]) }
           changes.push("Cue[1] " + cues[1].name + " converted (" + cues[1].color + ", " + (d1Config.isMemory ? "memory" : "hot") + ")")
         }
 
         if (d2m32) {
           cues[2].name = d2m32.name
-          var map2 = mapToRekordboxColor(d2m32.color, d2m32.isMemory)
-          cues[2].color = map2.rekordboxColor
+          var map2 = normalizeToCompatibleColor(d2m32.color, d2m32.isMemory)
+          cues[2].color = map2.compatibleColor
           if (d2m32.isMemory) { setMemoryCue(cues[2]) } else { clearMemoryCue(cues[2]) }
           changes.push("Cue[2] " + cues[2].name + " converted (" + cues[2].color + ", " + (d2m32.isMemory ? "memory" : "hot") + ")")
         }
 
         if (d2Config) {
           cues[3].name = d2Config.name
-          var map3 = mapToRekordboxColor(d2Config.color, d2Config.isMemory)
-          cues[3].color = map3.rekordboxColor
+          var map3 = normalizeToCompatibleColor(d2Config.color, d2Config.isMemory)
+          cues[3].color = map3.compatibleColor
           if (d2Config.isMemory) { setMemoryCue(cues[3]) } else { clearMemoryCue(cues[3]) }
           changes.push("Cue[3] " + cues[3].name + " converted (" + cues[3].color + ", " + (d2Config.isMemory ? "memory" : "hot") + ")")
         }
@@ -2031,8 +1988,8 @@ for (var i = 0; i < cues.length; i++) {
         var targetLexiconColor = getExpectedColor(normalizedName)
 
         if (targetLexiconColor) {
-          var targetRekordboxColorMap = mapToRekordboxColor(targetLexiconColor, shouldBeMemory)
-          targetColor = targetRekordboxColorMap.rekordboxColor
+          var targetRekordboxColorMap = normalizeToCompatibleColor(targetLexiconColor, shouldBeMemory)
+          targetColor = targetRekordboxColorMap.compatibleColor
         }
 
         var needsUpdate = false
@@ -2112,11 +2069,11 @@ for (var i = 0; i < cues.length; i++) {
         enforceMixMarker(cue, CONFIG.mixMarkers.OUT, "MIX OUT", changes, i)
         hadName = true
       } else {
-        var genericColorMap = mapToRekordboxColor(CONFIG.genericLoopColor, isMemoryCue(cue))
+        var genericColorMap = normalizeToCompatibleColor(CONFIG.genericLoopColor, isMemoryCue(cue))
 
-        if (cue.color !== genericColorMap.rekordboxColor) {
-          cue.color = genericColorMap.rekordboxColor
-          changes.push("Loop[" + i + "] \"" + cue.name + "\": color -> " + genericColorMap.rekordboxColor)
+        if (cue.color !== genericColorMap.compatibleColor) {
+          cue.color = genericColorMap.compatibleColor
+          changes.push("Loop[" + i + "] \"" + cue.name + "\": color -> " + genericColorMap.compatibleColor)
         }
       }
       
@@ -2149,8 +2106,8 @@ for (var i = 0; i < cues.length; i++) {
       if (isEmrg && isMemoryCue(cue)) {
         var emrgConfig = getCueTypeConfig("EMERGENCY")
         if (emrgConfig) {
-          var emrgColorMap = mapToRekordboxColor(emrgConfig.color, true)
-          cue.color = emrgColorMap.rekordboxColor
+          var emrgColorMap = normalizeToCompatibleColor(emrgConfig.color, true)
+          cue.color = emrgColorMap.compatibleColor
         }
         
         if (existingActiveMemoryLoop !== null && existingActiveMemoryLoop !== cue) {
@@ -2314,13 +2271,13 @@ for (var i = 0; i < cues.length; i++) {
       sortedHotCues[hotEmrgConfig.reservedPosition] = existingHotEmrg;
       usedHotCues.push(existingHotEmrg);
     } else if (emrgMemoryLoop !== null) {
-      var hotEmrgColorMap = mapToRekordboxColor(hotEmrgConfig.color, false);
+      var hotEmrgColorMap = normalizeToCompatibleColor(hotEmrgConfig.color, false);
       var newHotEmrg = {
         name: hotEmrgConfig.name,
         position: hotEmrgConfig.reservedPosition,
         startTime: emrgMemoryLoop.startTime,
         endTime: emrgMemoryLoop.endTime,
-        color: hotEmrgColorMap.rekordboxColor,
+        color: hotEmrgColorMap.compatibleColor,
         type: "5",
         data: {
           rekordbox: {
