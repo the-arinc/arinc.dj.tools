@@ -54,6 +54,12 @@ var memoryFormatPrefix;
 var memoryFormatSuffix;
 var memoryFormatWrapStart;
 var memoryFormatWrapEnd;
+var legacyMemoryFormatEnabled;
+var legacyMemoryFormatMode;
+var legacyMemoryFormatPrefix;
+var legacyMemoryFormatSuffix;
+var legacyMemoryFormatWrapStart;
+var legacyMemoryFormatWrapEnd;
 var templatePartialThreshold;
 var customTagCategory;
 var customTagComplete;
@@ -81,6 +87,12 @@ function loadUserConfig() {
   memoryFormatSuffix = _settings["Memory Cue Suffix"] || "'";
   memoryFormatWrapStart = _settings["Memory Cue Wrapper Start"] || "| ";
   memoryFormatWrapEnd = _settings["Memory Cue Wrapper End"] || " |";
+  legacyMemoryFormatEnabled = config.settings["Legacy Memory Cue Format Enabled"] || "true";
+  legacyMemoryFormatMode = config.settings["Legacy Memory Cue Format Mode"] || "prefix";
+  legacyMemoryFormatPrefix = config.settings["Legacy Memory Cue Prefix"] || "'";
+  legacyMemoryFormatSuffix = config.settings["Legacy Memory Cue Format Suffix"] || "'";
+  legacyMemoryFormatWrapStart = config.settings["Legacy Memory Cue Wrapper Start"] || "'";
+  legacyMemoryFormatWrapEnd = config.settings["Legacy Memory Cue Wrapper End"] || "'";
   templatePartialThreshold = parseFloat(_settings["Template Completion Threshold"]) || 0.7;
   customTagCategory = _settings["Custom Tag Category"] || "Lexicon";
   customTagComplete = _settings["Complete Template Tag"] || "LXC Cue Complete";
@@ -739,10 +751,27 @@ function extractFromFormat(name, format) {
  * @param {string} name - Cue name
  * @returns {string|null} Base name if legacy format detected, null otherwise
  */
+/**
+ * Check if name uses legacy format and needs migration
+ * @param {string} name - Cue name
+ * @returns {string|null} Base name if legacy format detected, null otherwise
+ */
 function extractLegacyFormat(name) {
-  if (!null) return null;
-  return extractFromFormat(name, null);
+  if (!legacyMemoryFormatEnabled || !legacyMemoryFormatMode) {
+    return null;
+  }
+  
+  var legacyFormat = {
+    mode: legacyMemoryFormatMode,
+    prefix: legacyMemoryFormatPrefix,
+    suffix: legacyMemoryFormatSuffix,
+    wrapStart: legacyMemoryFormatWrapStart,
+    wrapEnd: legacyMemoryFormatWrapEnd
+  };
+  
+  return extractFromFormat(name, legacyFormat);
 }
+
 
 
 
