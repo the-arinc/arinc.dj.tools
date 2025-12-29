@@ -41,7 +41,7 @@
  * ============================================================================
  */
 // Version of plugin to ensure running latest for diagnostic purposes in the logfile.
-const PLUGIN_VERSION = "v2.1.3";
+const PLUGIN_VERSION = "v2.1.4";
 
 const typeMap = {"1": "Normal cue", "2": "Fade-in", "3": "Fade-out", "4": "Load marker", "5": "Loop"};
 
@@ -87,7 +87,7 @@ function loadUserConfig() {
   memoryFormatSuffix = _settings["Memory Cue Suffix"] || "'";
   memoryFormatWrapStart = _settings["Memory Cue Wrapper Start"] || "| ";
   memoryFormatWrapEnd = _settings["Memory Cue Wrapper End"] || " |";
-  legacyMemoryFormatEnabled = _settings["Legacy Memory Cue Format Enabled"] || "true";
+  legacyMemoryFormatEnabled = _settings["Legacy Memory Cue Format Enabled"] || "false";
   legacyMemoryFormatMode = _settings["Legacy Memory Cue Format Mode"] || "prefix";
   legacyMemoryFormatPrefix = _settings["Legacy Memory Cue Prefix"] || "'";
   legacyMemoryFormatSuffix = _settings["Legacy Memory Cue Format Suffix"] || "'";
@@ -2048,8 +2048,8 @@ for (var i = 0; i < cues.length; i++) {
       var normalizedName = getNormalizedCueName(name);
       var targetName = normalizedName !== null ? normalizedName : name;
 
-      // Determine if cue should be memory based on format, not just template
-      var shouldBeMemory = hasMemoryFormat(cue.name);
+      // Determine if cue should be memory based on current format, but also check cue name for memory format label (prefix/suffix/wrapper)
+      var shouldBeMemory = hasMemoryFormat(cue.name) || shouldBeMemoryCue(targetName);
 
       // Only compute a target color if config provides one
       var targetColor = cue.color || "";
