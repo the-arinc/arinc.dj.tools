@@ -41,7 +41,7 @@
  * ============================================================================
  */
 // Version of plugin to ensure running latest for diagnostic purposes in the logfile.
-const PLUGIN_VERSION = "v2.1.6";
+const PLUGIN_VERSION = "v2.1.7";
 
 const typeMap = {"1": "Normal cue", "2": "Fade-in", "3": "Fade-out", "4": "Load marker", "5": "Loop"};
 
@@ -823,7 +823,7 @@ function getCueTypeConfig(cueTypeKey) {
   if (!cueType || !cueType.enabled) return null;
   
   var name = cueType.name;
-  if (cueType.isMemory && !cueType.isLoop) {
+  if (cueType.isMemory) {
     name = applyMemoryFormat(name);
   }
   
@@ -2048,7 +2048,7 @@ if (memoryFormatMode === "wrapper") {
   memOp = memoryFormatPrefix;
   memOpLen = memoryFormatPrefix.length;
 }
-_helpers.Log("Memory format config: mode=" + memoryFormatMode + ", operator=" + memOp + ", len=" + memOpLen);
+_helpers.Log("Memory format config: mode= " + memoryFormatMode + ", operator= " + memOp + ", len= " + memOpLen);
 
 // Legacy/convert memory logging
 var legacyOp;
@@ -2063,7 +2063,7 @@ if (legacyMemoryFormatMode === "wrapper") {
   legacyOp = legacyMemoryFormatPrefix;
   legacyOpLen = legacyMemoryFormatPrefix.length;
 }
-_helpers.Log("Legacy/convert memory: enabled=" + legacyMemoryFormatEnabled + ", mode=" + legacyMemoryFormatMode + ", operator=" + legacyOp + ", len=" + legacyOpLen);
+_helpers.Log("Legacy/convert memory: enabled= " + legacyMemoryFormatEnabled + ", mode= " + legacyMemoryFormatMode + ", operator= " + legacyOp + ", len= " + legacyOpLen);
 
 
 
