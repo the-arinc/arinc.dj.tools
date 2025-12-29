@@ -41,7 +41,7 @@
  * ============================================================================
  */
 // Version of plugin to ensure running latest for diagnostic purposes in the logfile.
-const PLUGIN_VERSION = "v2.1.9";
+const PLUGIN_VERSION = "v2.1.11";
 
 const typeMap = {"1": "Normal cue", "2": "Fade-in", "3": "Fade-out", "4": "Load marker", "5": "Loop"};
 
@@ -2080,7 +2080,13 @@ for (var i = 0; i < cues.length; i++) {
       var targetName = normalizedName !== null ? normalizedName : name;
 
       // Determine if cue should be memory based on current format, but also check cue name for memory format label (prefix/suffix/wrapper)
-      var shouldBeMemory = hasMemoryFormat(cue.name) || shouldBeMemoryCue(targetName);
+      var shouldBeMemory = hasMemoryFormat(cue.name) || (extractLegacyFormat(cue.name) !== null) || shouldBeMemoryCue(targetName);
+      
+      // If legacy format detected and not a template cue, update targetName to current format
+      var legacyBase = extractLegacyFormat(cue.name);
+      if (legacyBase !== null && shouldBeMemory && normalizedName === null) {
+        targetName = applyMemoryFormat(legacyBase);
+      }
 
       // Only compute a target color if config provides one
       var targetColor = cue.color || "";
