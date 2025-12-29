@@ -79,8 +79,8 @@ function loadUserConfig() {
   memoryFormatMode = _settings["Memory Cue Format"] || "prefix";
   memoryFormatPrefix = _settings["Memory Cue Prefix"] || "'";
   memoryFormatSuffix = _settings["Memory Cue Suffix"] || "'";
-  memoryFormatWrapStart = _settings["Memory Cue Wrapper Start"] || "|";
-  memoryFormatWrapEnd = _settings["Memory Cue Wrapper End"] || "|";
+  memoryFormatWrapStart = _settings["Memory Cue Wrapper Start"] || "| ";
+  memoryFormatWrapEnd = _settings["Memory Cue Wrapper End"] || " |";
   templatePartialThreshold = parseFloat(_settings["Template Completion Threshold"]) || 0.7;
   customTagCategory = _settings["Custom Tag Category"] || "Lexicon";
   customTagComplete = _settings["Complete Template Tag"] || "LXC Cue Complete";
