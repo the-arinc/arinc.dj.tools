@@ -41,7 +41,7 @@
  * ============================================================================
  */
 // Version of plugin to ensure running latest for diagnostic purposes in the logfile.
-const PLUGIN_VERSION = "v2.1.8";
+const PLUGIN_VERSION = "v2.1.9";
 
 const typeMap = {"1": "Normal cue", "2": "Fade-in", "3": "Fade-out", "4": "Load marker", "5": "Loop"};
 
@@ -2190,32 +2190,39 @@ for (var i = 0; i < cues.length; i++) {
           changes.push("Loop[" + i + "] \"" + cue.name + "\": named (memory)")
         }
       } else {
-        var oldLoopName = cue.name
-        var legacyBase = extractLegacyFormat(oldLoopName)
-        if (legacyBase !== null) {
-          cue.name = applyMemoryFormat(legacyBase)
-          changes.push("Loop[" + i + "]: name \"" + oldLoopName + "\" -> \"" + cue.name + "\"")
-        }
-        if (hasMemoryFormat(cue.name) && !isMemoryCue(cue)) {
-          setMemoryCue(cue)
-          changes.push("Loop[" + i + "]: set as memory cue")
-        }
-        _helpers.Log("Loop[" + i + "] \"" + cue.name + "\": keeping name")
-      }
-      
-      // Check if this is an EMRG loop and update name if config has changed
-      var n = normalize(cue.name);
-      var isEmrg = isEmergencyCue(n);
+          var oldLoopName = cue.name
+          var legacyBase = extractLegacyFormat(oldLoopName)
+          if (legacyBase !== null) {
+            cue.name = applyMemoryFormat(legacyBase)
+            changes.push("Loop[" + i + "]: name \"" + oldLoopName + "\" -> \"" + cue.name + "\"")
+          }
+          if (hasMemoryFormat(cue.name) && !isMemoryCue(cue)) {
+            setMemoryCue(cue)
+            changes.push("Loop[" + i + "]: set as memory cue")
+          }
+          
+          // Check if this is an EMRG loop and update name if config has changed
+          var n = normalize(cue.name);
+          var isEmrg = isEmergencyCue(n);
+          var nameUpdated = false;
 
-      if (isEmrg && isMemoryCue(cue)) {
-        var emrgConfig = getCueTypeConfig("EMERGENCY");
-        if (emrgConfig && cue.name !== emrgConfig.name) {
-          var oldName = cue.name;
-          cue.name = emrgConfig.name;
-          changes.push("Loop[" + i + "] name: " + oldName + " -> " + cue.name);
-          _helpers.Log("Loop[" + i + "] EMRG name updated to match config: " + oldName + " -> " + cue.name);
+          if (isEmrg && isMemoryCue(cue)) {
+            var emrgConfig = getCueTypeConfig("EMERGENCY");
+            if (emrgConfig && cue.name !== emrgConfig.name) {
+              var oldName = cue.name;
+              cue.name = emrgConfig.name;
+              changes.push("Loop[" + i + "] name: " + oldName + " -> " + cue.name);
+              _helpers.Log("Loop[" + i + "] EMRG name updated to match config: " + oldName + " -> " + cue.name);
+              nameUpdated = true;
+            }
+          }
+          
+          // Only log "keeping name" if we didn't update it above
+          if (!nameUpdated) {
+            _helpers.Log("Loop[" + i + "] \"" + cue.name + "\": keeping name");
+          }
         }
-      }
+
 
       var n = normalize(cue.name || "")
       var isEmrg = isEmergencyCue(n)  // ✅ NULL GUARD #1: safe EMRG detection
