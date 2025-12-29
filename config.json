@@ -41,7 +41,7 @@
                     "Memory Cue Suffix": "'",
                     "Memory Cue Wrapper Start": "|",
                     "Memory Cue Wrapper End": "|",
-                    "Legacy Memory Cue Format Enabled": "true",
+                    "Legacy Memory Cue Format Enabled": "false",
                     "Legacy Memory Cue Format Mode": "prefix",
                     "Legacy Memory Cue Prefix": "'",
                     "Legacy Memory Cue Suffix": "'",

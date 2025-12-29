@@ -41,7 +41,7 @@
  * ============================================================================
  */
 // Version of plugin to ensure running latest for diagnostic purposes in the logfile.
-const PLUGIN_VERSION = "v2.1.2";
+const PLUGIN_VERSION = "v2.1.3";
 
 const typeMap = {"1": "Normal cue", "2": "Fade-in", "3": "Fade-out", "4": "Load marker", "5": "Loop"};
 
@@ -87,12 +87,12 @@ function loadUserConfig() {
   memoryFormatSuffix = _settings["Memory Cue Suffix"] || "'";
   memoryFormatWrapStart = _settings["Memory Cue Wrapper Start"] || "| ";
   memoryFormatWrapEnd = _settings["Memory Cue Wrapper End"] || " |";
-  legacyMemoryFormatEnabled = config.settings["Legacy Memory Cue Format Enabled"] || "true";
-  legacyMemoryFormatMode = config.settings["Legacy Memory Cue Format Mode"] || "prefix";
-  legacyMemoryFormatPrefix = config.settings["Legacy Memory Cue Prefix"] || "'";
-  legacyMemoryFormatSuffix = config.settings["Legacy Memory Cue Format Suffix"] || "'";
-  legacyMemoryFormatWrapStart = config.settings["Legacy Memory Cue Wrapper Start"] || "'";
-  legacyMemoryFormatWrapEnd = config.settings["Legacy Memory Cue Wrapper End"] || "'";
+  legacyMemoryFormatEnabled = _settings["Legacy Memory Cue Format Enabled"] || "true";
+  legacyMemoryFormatMode = _settings["Legacy Memory Cue Format Mode"] || "prefix";
+  legacyMemoryFormatPrefix = _settings["Legacy Memory Cue Prefix"] || "'";
+  legacyMemoryFormatSuffix = _settings["Legacy Memory Cue Format Suffix"] || "'";
+  legacyMemoryFormatWrapStart = _settings["Legacy Memory Cue Wrapper Start"] || "'";
+  legacyMemoryFormatWrapEnd = _settings["Legacy Memory Cue Wrapper End"] || "'";
   templatePartialThreshold = parseFloat(_settings["Template Completion Threshold"]) || 0.7;
   customTagCategory = _settings["Custom Tag Category"] || "Lexicon";
   customTagComplete = _settings["Complete Template Tag"] || "LXC Cue Complete";
