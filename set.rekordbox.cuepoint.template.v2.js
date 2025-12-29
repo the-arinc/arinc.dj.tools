@@ -41,7 +41,7 @@
  * ============================================================================
  */
 // Version of plugin to ensure running latest for diagnostic purposes in the logfile.
-const PLUGIN_VERSION = "v2.1.4";
+const PLUGIN_VERSION = "v2.1.5";
 
 const typeMap = {"1": "Normal cue", "2": "Fade-in", "3": "Fade-out", "4": "Load marker", "5": "Loop"};
 
@@ -1197,7 +1197,7 @@ function getNormalizedCueName(name) {
         // If config is missing (or disabled), ignore it
         if (cueConfig) {
           // Check configured “canonical” name first
-          var normalizedConfigName = normalize(cueType.name)
+          var normalizedConfigName = normalize(cueType.name)  // This is the BASE name without format
           if (cleanName === normalizedConfigName) {
             return cueConfig.name
           }
