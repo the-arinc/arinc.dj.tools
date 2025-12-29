@@ -1196,8 +1196,8 @@ function getNormalizedCueName(name) {
 
         // If config is missing (or disabled), ignore it
         if (cueConfig) {
-          // Check configured “canonical” name first
-          var normalizedConfigName = normalize(cueType.name)  // This is the BASE name without format
+          // Check configured “canonical” name first - This is the BASE name without format
+          var normalizedConfigName = normalize(cueType.name) 
           if (cleanName === normalizedConfigName) {
             return cueConfig.name
           }
@@ -2035,6 +2035,8 @@ if (blankDropDetectionEnabled && cues.length >= 4 && !blankDropProcessed) {
 // PHASE 3: NAME/COLOR NORMALIZATION
 // ============================================================================
 _helpers.Log("--- PHASE 3 NAME/COLOR NORMALIZATION ---");
+_helpers.Log("Memory format config: mode=" + memoryFormatMode + ", prefix='" + memoryFormatPrefix + "', len=" + memoryFormatPrefix.length)
+
 
 for (var i = 0; i < cues.length; i++) {
   var cue = cues[i];
@@ -2061,6 +2063,7 @@ for (var i = 0; i < cues.length; i++) {
       }
 
       var needsUpdate = false;
+      _helpers.Log("Cue[" + i + "] " + cue.name + " - shouldBeMemory: " + shouldBeMemory + ", isMemory: " + isMemoryCue(cue) + ", needsUpdate: " + needsUpdate)
       if (cue.name !== targetName) { needsUpdate = true; }
       if (cue.color !== targetColor) { needsUpdate = true; }
       if (isMemoryCue(cue) !== shouldBeMemory) { needsUpdate = true; }
