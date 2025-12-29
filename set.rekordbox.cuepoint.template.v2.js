@@ -41,7 +41,7 @@
  * ============================================================================
  */
 // Version of plugin to ensure running latest for diagnostic purposes in the logfile.
-const PLUGIN_VERSION = "v2.1.7";
+const PLUGIN_VERSION = "v2.1.8";
 
 const typeMap = {"1": "Normal cue", "2": "Fade-in", "3": "Fade-out", "4": "Load marker", "5": "Loop"};
 
@@ -2203,6 +2203,20 @@ for (var i = 0; i < cues.length; i++) {
         _helpers.Log("Loop[" + i + "] \"" + cue.name + "\": keeping name")
       }
       
+      // Check if this is an EMRG loop and update name if config has changed
+      var n = normalize(cue.name);
+      var isEmrg = isEmergencyCue(n);
+
+      if (isEmrg && isMemoryCue(cue)) {
+        var emrgConfig = getCueTypeConfig("EMERGENCY");
+        if (emrgConfig && cue.name !== emrgConfig.name) {
+          var oldName = cue.name;
+          cue.name = emrgConfig.name;
+          changes.push("Loop[" + i + "] name: " + oldName + " -> " + cue.name);
+          _helpers.Log("Loop[" + i + "] EMRG name updated to match config: " + oldName + " -> " + cue.name);
+        }
+      }
+
       var n = normalize(cue.name || "")
       var isEmrg = isEmergencyCue(n)  // ✅ NULL GUARD #1: safe EMRG detection
       
