@@ -41,7 +41,7 @@
  * ============================================================================
  */
 // Version of plugin to ensure running latest for diagnostic purposes in the logfile.
-const PLUGIN_VERSION = "v2.2.0";
+const PLUGIN_VERSION = "v2.2.1";
 
 const typeMap = {"1": "Normal cue", "2": "Fade-in", "3": "Fade-out", "4": "Load marker", "5": "Loop"};
 
@@ -1564,10 +1564,6 @@ if (tagType === "complete") {
 // ============================================================================
 // TEMPLATE EVALUATION
 // ============================================================================
-
-
-
-
 /**
  * Evaluate track completeness against template
  * Only checks enabled cue types
@@ -1575,9 +1571,49 @@ if (tagType === "complete") {
  * @param {Array} cues - Array of cuepoint objects
  * @returns {Object} Evaluation results
  */
+
+function expectedColor(expectedColorCfg) {
+    if (!expectedColorCfg) {
+      return null
+    }
+    return normalizeToCompatibleColor(expectedColorCfg.color, expectedColorCfg.isMemory).compatibleColor
+}
+  
 function evaluateTrackCompleteness(cues) {
   if (!cues) {
     cues = []
+  }
+
+
+  var introConfig = getCueTypeConfig("INTRO")
+  var d1Config = getCueTypeConfig("DROP1")
+  var d2Config = getCueTypeConfig("DROP2")
+  var brkdConfig = getCueTypeConfig("BREAKDOWN")
+  var endConfig = getCueTypeConfig("END")
+  var emrgConfig = getCueTypeConfig("EMERGENCY")
+  var hotEmrgConfig = getCueTypeConfig("HOT_EMERGENCY")
+
+  var d1m32 = getMinus32Config("DROP1")
+  var d2m32 = getMinus32Config("DROP2")
+  var brkdm32 = getMinus32Config("BREAKDOWN")
+  var endm32 = getMinus32Config("END")
+
+  var mixInConfig = null
+  var mixOutConfig = null
+  if (mixMarkers && mixMarkers.IN) {
+    mixInConfig = mixMarkers.IN
+  }
+  if (mixMarkers && mixMarkers.OUT) {
+    mixOutConfig = mixMarkers.OUT
+  }
+
+  var expectedMixInColor = null
+  var expectedMixOutColor = null
+  if (mixInConfig && mixInConfig.enabled) {
+    expectedMixInColor = normalizeToCompatibleColor(mixInConfig.color, false).compatibleColor
+  }
+  if (mixOutConfig && mixOutConfig.enabled) {
+    expectedMixOutColor = normalizeToCompatibleColor(mixOutConfig.color, false).compatibleColor
   }
 
   var required = {
@@ -1610,44 +1646,6 @@ function evaluateTrackCompleteness(cues) {
     emrgLoop: false,
     mixIn: false,
     mixOut: false
-  }
-
-  function expectedColor(config) {
-    if (!config) {
-      return null
-    }
-    return normalizeToCompatibleColor(config.color, config.isMemory).compatibleColor
-  }
-
-  var introConfig = getCueTypeConfig("INTRO")
-  var d1Config = getCueTypeConfig("DROP1")
-  var d2Config = getCueTypeConfig("DROP2")
-  var brkdConfig = getCueTypeConfig("BREAKDOWN")
-  var endConfig = getCueTypeConfig("END")
-  var emrgConfig = getCueTypeConfig("EMERGENCY")
-  var hotEmrgConfig = getCueTypeConfig("HOT_EMERGENCY")
-
-  var d1m32 = getMinus32Config("DROP1")
-  var d2m32 = getMinus32Config("DROP2")
-  var brkdm32 = getMinus32Config("BREAKDOWN")
-  var endm32 = getMinus32Config("END")
-
-  var mixInConfig = null
-  var mixOutConfig = null
-  if (mixMarkers && mixMarkers.IN) {
-    mixInConfig = mixMarkers.IN
-  }
-  if (mixMarkers && mixMarkers.OUT) {
-    mixOutConfig = mixMarkers.OUT
-  }
-
-  var expectedMixInColor = null
-  var expectedMixOutColor = null
-  if (mixInConfig && mixInConfig.enabled) {
-    expectedMixInColor = normalizeToCompatibleColor(mixInConfig.color, false).compatibleColor
-  }
-  if (mixOutConfig && mixOutConfig.enabled) {
-    expectedMixOutColor = normalizeToCompatibleColor(mixOutConfig.color, false).compatibleColor
   }
 
   for (var i = 0; i < cues.length; i++) {
@@ -2666,7 +2664,7 @@ if (missingCues.length > 0) {
     _helpers.Log("No changes made.");
   }
   
-   // ============================================================================
+  // ============================================================================
   // PHASE 6: TEMPLATE EVALUATION
   // ============================================================================
   // DEPENDS ON: Phase 5 having completed successfully
@@ -2674,22 +2672,21 @@ if (missingCues.length > 0) {
   //   - Expects: cue.data.rekordbox.originalNum correctly set
   //   - Expects: Colors already mapped to Rekordbox format
 
+
   if (!hadError) {
     _helpers.Log("--- PHASE 6: TEMPLATE EVALUATION ---")
 
-    var evaluation = null;
+    // Removed try-catch to expose actual error from evaluateTrackCompleteness
+    var evaluation = evaluateTrackCompleteness(track.cuepoints || [])
 
-    var evalError = null
-    try {
-      evaluation = evaluateTrackCompleteness(track.cuepoints || [])
-    } catch (error) {
-      evalError = "evaluation error"
-      _helpers.Log("✗ Template evaluation crashed: " + evalError)
-      setTrackCustomTag(track, "error")
-      hadError = true
-    }
-
-
+    // var evaluation = null
+    // try {
+    //   evaluation = evaluateTrackCompleteness(track.cuepoints || [])
+    // } catch (ex) {
+    //   _helpers.Log("✗ Template evaluation crashed")
+    //   setTrackCustomTag(track, "error")
+    //   hadError = true
+    // }
 
     // Hard guard: if evaluation fails for any reason, do not crash the whole run
     if (!evaluation) {
@@ -2700,6 +2697,7 @@ if (missingCues.length > 0) {
       // CRITICAL: define locals so Phase 6 can never throw ReferenceError on bare identifiers
       var presentCount = (typeof evaluation.presentCount === "number") ? evaluation.presentCount : 0
       var requiredCount = (typeof evaluation.requiredCount === "number") ? evaluation.requiredCount : 0
+
 
       var introConfig = getCueTypeConfig("INTRO")
       var d1Config = getCueTypeConfig("DROP1")
@@ -2713,8 +2711,10 @@ if (missingCues.length > 0) {
       var brkdm32 = getMinus32Config("BREAKDOWN")
       var endm32 = getMinus32Config("END")
 
+
       _helpers.Log("Required cues present: " + presentCount + "/" + requiredCount)
       _helpers.Log("Partial threshold: " + (templatePartialThreshold * 100) + "%")
+
 
       if (introConfig) { _helpers.Log("  " + introConfig.name + ": " + (evaluation.required.intro ? "YES ✓" : "NO ✗")) }
       if (d1Config) { _helpers.Log("  " + d1Config.name + ": " + (evaluation.required.d1 ? "YES ✓" : "NO ✗")) }
@@ -2727,6 +2727,7 @@ if (missingCues.length > 0) {
       if (endm32) { _helpers.Log("  " + endm32.name + ": " + (evaluation.required.end32 ? "YES ✓" : "NO ✗")) }
       if (hotEmrgConfig) { _helpers.Log("  " + hotEmrgConfig.name + " Loop [" + hotEmrgConfig.reservedPosition + "]: " + (evaluation.required.hotEmrgLoop ? "YES ✓" : "NO ✗")) }
       if (emrgConfig) { _helpers.Log("  " + emrgConfig.name + " Memory Loop [" + emrgConfig.reservedPosition + "]: " + (evaluation.required.emrgLoop ? "YES ✓" : "NO ✗")) }
+
 
       // Status is based on ALL enabled/required cues (your intended logic)
       if (evaluation.allPresent) {
@@ -2749,6 +2750,7 @@ if (missingCues.length > 0) {
   }
 
 }
+
 
 
 _helpers.Log(headerSep);

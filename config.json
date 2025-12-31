@@ -20,6 +20,21 @@
             }
         },
         {
+            "id": "set.convertblankdropcues",
+            "name": "Blank first 4 cues to D1 D2",
+            "description": "Update legacy cues",
+            "config": {
+                "permissions": {
+                    "track": {
+                        "read": ["selected"],
+                        "modify": ["selected"],
+                        "modifyFields": ["cuepoints"]
+                    }
+                },
+                "allowParallel": true
+            }
+        },
+        {
             "id": "set.rekordbox.cuepoint.template.v2",
             "name": "Set Rekordbox Cuepoint Template",
             "description": "Standardizes DJ track cuepoints for CDJ2000NXS2 workflow with Rekordbox integration.",
@@ -57,7 +72,7 @@
                     "Enable Minus 32 Cues": "true",
                     "Minus 32 Prefix": "-32",
                     "Minus 32 Cues Are Memory": "true",
-                    "Enable Blank Drop Detection": "true",
+                    "Enable Blank Drop Detection": "false",
                     "Blank Drop Color Pattern": "violet, purple, violet_light, green, lime",
                     "Drop 1 Cue Name": "D1",
                     "Drop 1 Cue Is Memory": "false",
