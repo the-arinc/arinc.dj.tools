@@ -41,7 +41,7 @@
  * ============================================================================
  */
 // Version of plugin to ensure running latest for diagnostic purposes in the logfile.
-const PLUGIN_VERSION = "v2.2.1";
+const PLUGIN_VERSION = "v2.2.5";
 
 const typeMap = {"1": "Normal cue", "2": "Fade-in", "3": "Fade-out", "4": "Load marker", "5": "Loop"};
 
@@ -1833,12 +1833,41 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
   // Log full track diagnostic data BEFORE processing
   logFullTrackDiagnostic(track);
   
-  var cues = track.cuepoints || [];
+  // CRITICAL FIX: Deep copy cuepoints to prevent destructive changes on Phase 5 abort
+  // All phases work on this copy, only committed at end if successful
+  var originalCues = track.cuepoints || [];
+  var cues = [];
+  
+  for (var i = 0; i < originalCues.length; i++) {
+    var originalCue = originalCues[i];
+    if (originalCue) {
+      // Deep copy cue object
+      var cueCopy = {
+        id: originalCue.id,
+        name: originalCue.name,
+        type: originalCue.type,
+        startTime: originalCue.startTime,
+        endTime: originalCue.endTime,
+        position: originalCue.position,
+        color: originalCue.color,
+        activeLoop: originalCue.activeLoop
+      };
+      
+      // Deep copy data.rekordbox if exists
+      if (originalCue.data) {
+        cueCopy.data = {};
+        if (originalCue.data.rekordbox) {
+          cueCopy.data.rekordbox = {
+            originalNum: originalCue.data.rekordbox.originalNum
+          };
+        }
+      }
+      
+      cues.push(cueCopy);
+    }
+  }
 
   // GPT5.2 FIX 1: Build a non-destructive, null-free working list for safe iteration
-  // - Does NOT modify track.cuepoints
-  // - Does NOT change cue.position or any cue fields
-  // - Exists only to prevent null entries from reaching logic that reads cue.data / cue.name etc
   var cuesSanitized = []
   for (var i = 0; i < cues.length; i++) {
     var cue = cues[i]
@@ -2460,57 +2489,89 @@ for (var i = 0; i < cues.length; i++) {
     }
   
   
-  // Find or create HOT EMRG at [7]
+  // --------------------------------------------------------------------------
+  // BIDIRECTIONAL HOT EMRG ↔ EMRG MIRRORING
+  // If EMRG exists → create/sync HOT EMRG
+  // If HOT EMRG exists (but no EMRG) → create EMRG from HOT EMRG
+  // Both should always exist at their respective reserved positions
+  // --------------------------------------------------------------------------
+
+  // Find or check existing HOT EMRG at [7]
   var existingHotEmrg = null;
   if (hotEmrgConfig) {
     for (var i = 0; i < hotCues.length; i++) {
-      var cueName = normalize(hotCues[i].name || "");
+      var cueName = normalize(hotCues[i].name);
       var normalizedHotEmrgName = normalize(hotEmrgConfig.name);
-      if (isLoop(hotCues[i]) && !isMemoryCue(hotCues[i]) && 
-          (cueName === normalizedHotEmrgName || (cueName.indexOf("hot") !== -1 && cueName.indexOf("emrg") !== -1))) {
-        existingHotEmrg = hotCues[i];
-        i = hotCues.length;
-      }
-    }
-    
-    if (existingHotEmrg !== null) {
-      if (emrgMemoryLoop !== null) {
-        if (existingHotEmrg.startTime !== emrgMemoryLoop.startTime || existingHotEmrg.endTime !== emrgMemoryLoop.endTime) {
-          existingHotEmrg.startTime = emrgMemoryLoop.startTime;
-          existingHotEmrg.endTime = emrgMemoryLoop.endTime;
-          changes.push("HotEmrg[7]: synced timings to match EMRG (start: " + emrgMemoryLoop.startTime + ", end: " + emrgMemoryLoop.endTime + ")");
-          _helpers.Log("HOT EMRG timings updated to match EMRG master loop");
-        } else {
-          _helpers.Log("Found existing HOT EMRG loop - timings already match EMRG");
-        }
-      } else {
-        _helpers.Log("Found existing HOT EMRG loop - no EMRG to sync with");
-      }
-      sortedHotCues[hotEmrgConfig.reservedPosition] = existingHotEmrg;
-      usedHotCues.push(existingHotEmrg);
-    } else if (emrgMemoryLoop !== null) {
-      var hotEmrgColorMap = normalizeToCompatibleColor(hotEmrgConfig.color, false);
-      var newHotEmrg = {
-        name: hotEmrgConfig.name,
-        position: hotEmrgConfig.reservedPosition,
-        startTime: emrgMemoryLoop.startTime,
-        endTime: emrgMemoryLoop.endTime,
-        color: hotEmrgColorMap.compatibleColor,
-        type: "5",
-        data: {
-          rekordbox: {
-          originalNum: 0  // Hot cue, not memory
-          }
-        }
-      };
       
-      sortedHotCues[hotEmrgConfig.reservedPosition] = newHotEmrg;
-      changes.push("HotEmrg[" + hotEmrgConfig.reservedPosition + "]: created mirror loop \"" + hotEmrgConfig.name + "\" (start: " + newHotEmrg.startTime + ", end: " + newHotEmrg.endTime + ")");
-      _helpers.Log("Created HOT EMRG at position [" + hotEmrgConfig.reservedPosition + "] mirroring EMRG memory loop timings");
-    } else {
-      _helpers.Log("WARNING: No EMRG memory loop found - position [" + hotEmrgConfig.reservedPosition + "] will remain empty");
-    }
+      if (isLoop(hotCues[i]) && !isMemoryCue(hotCues[i]) && 
+          (cueName === normalizedHotEmrgName || 
+          cueName.indexOf("hot") !== -1 && cueName.indexOf("emrg") !== -1)) {
+            existingHotEmrg = hotCues[i];
+            i = hotCues.length;  // ✅ Exit loop without break
+          }
+      } 
   }
+
+  // SCENARIO 1: Both exist → Sync timings (EMRG is master)
+  if (existingHotEmrg !== null && emrgMemoryLoop !== null) {
+    if (existingHotEmrg.startTime !== emrgMemoryLoop.startTime || 
+        existingHotEmrg.endTime !== emrgMemoryLoop.endTime) {
+      existingHotEmrg.startTime = emrgMemoryLoop.startTime;
+      existingHotEmrg.endTime = emrgMemoryLoop.endTime;
+      changes.push("HotEmrg[7]: synced timings to match EMRG (start: " + 
+                  emrgMemoryLoop.startTime + ", end: " + emrgMemoryLoop.endTime + ")");
+      _helpers.Log("HOT EMRG timings updated to match EMRG master loop");
+    } else {
+      _helpers.Log("Found existing HOT EMRG and EMRG - timings already match");
+    }
+    sortedHotCues[hotEmrgConfig.reservedPosition] = existingHotEmrg;
+    usedHotCues.push(existingHotEmrg);
+  }
+  // SCENARIO 2: Only EMRG exists → Create HOT EMRG mirror
+  else if (emrgMemoryLoop !== null && existingHotEmrg === null && hotEmrgConfig) {
+    var hotEmrgColorMap = normalizeToCompatibleColor(hotEmrgConfig.color, false);
+    var newHotEmrg = {
+      name: hotEmrgConfig.name,
+      position: hotEmrgConfig.reservedPosition,
+      startTime: emrgMemoryLoop.startTime,
+      endTime: emrgMemoryLoop.endTime,
+      color: hotEmrgColorMap.compatibleColor,
+      type: "5",
+      data: { rekordbox: { originalNum: 0 } }
+    };
+    sortedHotCues[hotEmrgConfig.reservedPosition] = newHotEmrg;
+    changes.push("HotEmrg[7]: created mirror loop (start: " + newHotEmrg.startTime + 
+                ", end: " + newHotEmrg.endTime + ")");
+    _helpers.Log("Created HOT EMRG at position [7] mirroring EMRG memory loop timings");
+  }
+  // SCENARIO 3: Only HOT EMRG exists → Create EMRG memory loop mirror
+  else if (existingHotEmrg !== null && emrgMemoryLoop === null && emrgConfig) {
+    var emrgColorMap = normalizeToCompatibleColor(emrgConfig.color, true);
+    var newEmrgLoop = {
+      name: emrgConfig.name,
+      position: emrgConfig.reservedPosition,
+      startTime: existingHotEmrg.startTime,
+      endTime: existingHotEmrg.endTime,
+      color: emrgColorMap.compatibleColor,
+      type: "5",
+      activeLoop: true,
+      data: { rekordbox: { originalNum: -1 } }
+    };
+    emrgMemoryLoop = newEmrgLoop;
+    memoryCues.push(newEmrgLoop);
+    changes.push("Emrg[8]: created memory loop from HOT EMRG (start: " + 
+                newEmrgLoop.startTime + ", end: " + newEmrgLoop.endTime + ")");
+    _helpers.Log("Created EMRG memory loop at position [8] mirroring HOT EMRG timings");
+    
+    // Keep HOT EMRG in hot cues array
+    sortedHotCues[hotEmrgConfig.reservedPosition] = existingHotEmrg;
+    usedHotCues.push(existingHotEmrg);
+  }
+  // SCENARIO 4: Neither exists → Do nothing (user hasn't set emergency loop yet)
+  else {
+    _helpers.Log("No HOT EMRG or EMRG loops found - emergency loop not configured for this track");
+  }
+
   
   var remainingHotCues = [];
   for (var i = 0; i < hotCues.length; i++) {
@@ -2580,16 +2641,21 @@ for (var i = 0; i < cues.length; i++) {
     }
   }
 
-  // Add memory cues [8+] - EMRG locked at [8]
+  // Add memory cues 8+ - EMRG locked at 8 if present
+  var nextMemoryPosition = 8;
+
   if (emrgMemoryLoopForArray !== null && emrgConfig) {
     emrgMemoryLoopForArray.position = emrgConfig.reservedPosition;
     newCuepoints.push(emrgMemoryLoopForArray);
+    nextMemoryPosition = 9;  // Start other memory cues after EMRG
   }
 
+  // Start other memory cues at next available position (8 if no EMRG, 9 if EMRG exists)
   for (var i = 0; i < otherMemoryCues.length; i++) {
-    otherMemoryCues[i].position = i + 9;
+    otherMemoryCues[i].position = nextMemoryPosition + i;
     newCuepoints.push(otherMemoryCues[i]);
   }
+
 
   // Guardrail: ensure no original cues are lost before overwriting track.cuepoints
 var missingCues = []
@@ -2649,20 +2715,40 @@ if (missingCues.length > 0) {
   setTrackCustomTag(track, "error")
   hadError = true
 } else {
-  track.cuepoints = newCuepoints
+  track.cuepoints = newCuepoints;
 }
 
-
-  logDiagnostic(track, "AFTER POSITION ASSIGNMENT");
+// Log final state with clear indication of save status
+if (hadError) {
+  logDiagnostic(track, "FINAL CUEPOINT STATE (ORIGINAL - NO CHANGES SAVED)");
   
-  _helpers.Log("--- CHANGES SUMMARY ---");
+  _helpers.Log("");
+  _helpers.Log("⚠️  --- PROPOSED CHANGES (NOT APPLIED TO TRACK) ---");
+  if (changes.length > 0) {
+    _helpers.Log("The following changes were calculated but DISCARDED due to errors:");
+    for (var i = 0; i < changes.length; i++) {
+      _helpers.Log("  ✗ " + changes[i]);
+    }
+  } else {
+    _helpers.Log("No changes were calculated.");
+  }
+  _helpers.Log("");
+  _helpers.Log("🔴 TRACK NOT MODIFIED: Original cuepoints preserved.");
+} else {
+  logDiagnostic(track, "FINAL CUEPOINT STATE (SAVED SUCCESSFULLY)");
+  
+  _helpers.Log("--- CHANGES SUMMARY (APPLIED & SAVED) ---");
   if (changes.length > 0) {
     for (var i = 0; i < changes.length; i++) {
-      _helpers.Log("  " + changes[i]);
+      _helpers.Log("  ✓ " + changes[i]);
     }
   } else {
     _helpers.Log("No changes made.");
   }
+  _helpers.Log("");
+  _helpers.Log("✅ TRACK MODIFIED: Changes successfully saved.");
+}
+
   
   // ============================================================================
   // PHASE 6: TEMPLATE EVALUATION

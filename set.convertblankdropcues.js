@@ -1,20 +1,27 @@
-// Convert first 4 blank drop hot cues to new template
-// Cuepoint[0]: purple/lilac → green memory cue "'-32D1"
-// Cuepoint[1]: green → green hot cue "D1"
-// Cuepoint[2]: purple/lilac → yellow memory cue "'-32D2"
-// Cuepoint[3]: green → yellow hot cue "D2"
-// Works with either blank labels OR "Cue 1", "Cue 2", "Cue 3", "Cue 4" labels
-
 _helpers.Log("Processing " + _vars.tracksSelected.length + " track(s) for blank drop cue conversion.");
 
 var tracksUpdated = 0;
 var tracksSkipped = 0;
 
+// Helper function: Check if cue is a loop (type === "5")
+// Copied from main codebase for consistency
+function isLoop(cue) {
+  if (!cue) {
+    return false;
+  }
+
+  if (cue.type === undefined || cue.type === null) {
+    return false;
+  }
+
+  return String(cue.type) === "5";
+}
+
 for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++) {
   var track = _vars.tracksSelected[trackIndex];
 
   var cueCount = (track && track.cuepoints) ? track.cuepoints.length : 0;
-  _helpers.Log('Checking track "' + track.artist + " - " + track.title + '": ' + cueCount + " cuepoints.");
+  _helpers.Log("Checking track \"" + track.artist + " - " + track.title + "\": " + cueCount + " cuepoints.");
 
   var didUpdateThisTrack = false;
   var shouldSkipThisTrack = false;
@@ -44,8 +51,8 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
 
     if (!allBlank && !allCueN) {
       _helpers.Log(
-        'Cuepoint names don\'t match criteria. Expected all blank or "Cue 1-4". Got: "' +
-          name0 + '", "' + name1 + '", "' + name2 + '", "' + name3 + '"'
+        "Cuepoint names don't match criteria. Expected all blank or \"Cue 1-4\". Got: \"" +
+          name0 + "\", \"" + name1 + "\", \"" + name2 + "\", \"" + name3 + "\""
       );
       shouldSkipThisTrack = true;
     } else {
@@ -65,7 +72,7 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
     c2 = cues[2] ? cues[2].color : null;
     c3 = cues[3] ? cues[3].color : null;
 
-    _helpers.Log('Colors found - c0: "' + c0 + '", c1: "' + c1 + '", c2: "' + c2 + '", c3: "' + c3 + '"');
+    _helpers.Log("Colors found - c0: \"" + c0 + "\", c1: \"" + c1 + "\", c2: \"" + c2 + "\", c3: \"" + c3 + "\"");
 
     if (!c0 || !c1 || !c2 || !c3) {
       _helpers.Log("One or more cuepoints missing color data, skipping track.");
@@ -77,14 +84,14 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
   if (!shouldSkipThisTrack) {
     var c0Ok = (c0 === "violet" || c0 === "blue_violet" || c0 === "violet_light");
     if (!c0Ok) {
-      _helpers.Log('Cuepoint[0] color mismatch. Expected violet/blue_violet/violet_light, got "' + c0 + '"');
+      _helpers.Log("Cuepoint[0] color mismatch. Expected violet/blue_violet/violet_light, got \"" + c0 + "\"");
       shouldSkipThisTrack = true;
     }
   }
 
   if (!shouldSkipThisTrack) {
     if (c1 !== "green") {
-      _helpers.Log('Cuepoint[1] color mismatch. Expected green, got "' + c1 + '"');
+      _helpers.Log("Cuepoint[1] color mismatch. Expected green, got \"" + c1 + "\"");
       shouldSkipThisTrack = true;
     }
   }
@@ -92,14 +99,14 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
   if (!shouldSkipThisTrack) {
     var c2Ok = (c2 === "violet" || c2 === "blue_violet" || c2 === "violet_light");
     if (!c2Ok) {
-      _helpers.Log('Cuepoint[2] color mismatch. Expected violet/blue_violet/violet_light, got "' + c2 + '"');
+      _helpers.Log("Cuepoint[2] color mismatch. Expected violet/blue_violet/violet_light, got \"" + c2 + "\"");
       shouldSkipThisTrack = true;
     }
   }
 
   if (!shouldSkipThisTrack) {
     if (c3 !== "green") {
-      _helpers.Log('Cuepoint[3] color mismatch. Expected green, got "' + c3 + '"');
+      _helpers.Log("Cuepoint[3] color mismatch. Expected green, got \"" + c3 + "\"");
       shouldSkipThisTrack = true;
     }
   }
@@ -129,13 +136,65 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
     cues[3].name = "D2";
     cues[3].color = "yellow";
 
+    // Find loop with highest startTime (chronologically last loop)
+    // Per Lexicon API: startTime is required number($float) in seconds
+    var latestLoopIndex = -1;
+    var latestStartTime = -1;
+
+    _helpers.Log("Scanning for loops in track...");
+    for (var i = 0; i < cues.length; i++) {
+      if (isLoop(cues[i])) {
+        var loopName = (cues[i].name) ? cues[i].name : "(blank)";
+        var startTime = cues[i].startTime;
+        
+        // Build log message
+        var startTimeStr = "undefined";
+        if (startTime !== undefined && startTime !== null && typeof startTime === "number") {
+          startTimeStr = startTime.toFixed(3) + "s";
+        }
+        
+        _helpers.Log("  Found loop at index " + i + ": name=\"" + loopName + "\", startTime=" + startTimeStr);
+
+        // Track loop with highest startTime
+        if (startTime !== undefined && startTime !== null && typeof startTime === "number") {
+          if (startTime > latestStartTime) {
+            latestStartTime = startTime;
+            latestLoopIndex = i;
+          }
+        }
+      }
+    }
+
+    // Apply emergency loop configuration if found
+    if (latestLoopIndex !== -1) {
+      var emrgLoop = cues[latestLoopIndex];
+      var oldName = (emrgLoop.name) ? emrgLoop.name : "(blank)";
+      var oldColor = (emrgLoop.color) ? emrgLoop.color : "(none)";
+      
+      _helpers.Log("Found latest loop at index " + latestLoopIndex + " (startTime: " + latestStartTime.toFixed(3) + "s)");
+      _helpers.Log("  Old: name=\"" + oldName + "\", color=\"" + oldColor + "\"");
+      
+      // Set as memory cue (rekordbox.originalNum = -1)
+      if (!emrgLoop.data) { emrgLoop.data = {}; }
+      if (!emrgLoop.data.rekordbox) { emrgLoop.data.rekordbox = {}; }
+      emrgLoop.data.rekordbox.originalNum = -1;
+      
+      // Update name and color
+      emrgLoop.name = "'EMRG";
+      emrgLoop.color = "orange";
+      
+      _helpers.Log("  New: name=\"'EMRG\", color=\"orange\", memory=true");
+    } else {
+      _helpers.Log("No loops found in track to rename to EMRG (non-destructive: continuing)");
+    }
+
     track.cuepoints = cues;
 
     didUpdateThisTrack = true;
     _helpers.Log("Track updated successfully.");
   }
 
-  // Update counters (no continue)
+  // Update counters
   if (didUpdateThisTrack) {
     tracksUpdated++;
   } else {
