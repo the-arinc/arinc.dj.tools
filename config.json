@@ -51,11 +51,11 @@
                     }
                 },
                 "settings": {
-                    "Memory Cue Format": "prefix",
+                    "Memory Cue Format": "wrapper",
                     "Memory Cue Prefix": "'",
                     "Memory Cue Suffix": "'",
-                    "Memory Cue Wrapper Start": "|",
-                    "Memory Cue Wrapper End": "|",
+                    "Memory Cue Wrapper Start": "| ",
+                    "Memory Cue Wrapper End": " |",
                     "Legacy Memory Cue Format Enabled": "false",
                     "Legacy Memory Cue Format Mode": "prefix",
                     "Legacy Memory Cue Prefix": "'",
@@ -67,6 +67,7 @@
                     "Complete Template Tag": "LXC Cue Complete",
                     "Partial Template Tag": "LXC Cue Partial",
                     "Error Template Tag": "LXC Cue Error",
+                    "Analysis Required Tag": "LXC Djay Analysis Required",
                     "Loop Default Color": "orange",
                     "Timing Tolerance (ms)": "2",
                     "Enable Minus 32 Cues": "true",

@@ -40,7 +40,7 @@
  * ============================================================================
  */
 // Version of plugin to ensure running latest for diagnostic purposes in the logfile.
-const PLUGIN_VERSION = "v2.3.0";
+const PLUGIN_VERSION = "v2.3.2";
 
 const typeMap = {"1": "Normal cue", "2": "Fade-in", "3": "Fade-out", "4": "Load marker", "5": "Loop"};
 
@@ -64,6 +64,7 @@ var customTagCategory;
 var customTagComplete;
 var customTagPartial;
 var customTagError;
+var customTagAnalysisRequired
 var genericLoopColor;
 var timingToleranceMs;
 var minus32Enabled;
@@ -94,7 +95,7 @@ function loadUserConfig() {
   customTagCategory = _settings["Custom Tag Category"] || "Lexicon";
   customTagComplete = _settings["Complete Template Tag"] || "LXC Cue Complete";
   customTagPartial = _settings["Partial Template Tag"] || "LXC Cue Partial";
-  customTagError = _settings["Error Template Tag"] || "LXC Cue Error";
+  customTagAnalysisRequired = _settings["Analysis Required Tag"] || "LXC Djay Analysis Required";
   genericLoopColor = _settings["Loop Default Color"] || "orange";
   timingToleranceMs = parseInt(_settings["Timing Tolerance (ms)"]) || 2;
   minus32Enabled = _settings["Enable Minus 32 Cues"] === "true";
@@ -1462,11 +1463,13 @@ function setTrackCustomTag(track, tagType) {
     return;
   }
   
-  // Get all status tag labels from CONFIG
+  // Get all status tag labels from CONFIG that will be cleared on execution.
+  // This includes clearing the Djay Pro Analysis Required tag, as the assumption is analysis will already have been done by the time this script is run.
   var statusTagLabels = [
     customTagComplete,
     customTagPartial,
-    customTagError
+    customTagError,
+    customTagAnalysisRequired 
   ];
   
   var tagsToRemove = []
@@ -2591,39 +2594,10 @@ if (missingCues.length > 0) {
   setTrackCustomTag(track, "error")
   hadError = true
 } else {
-  track.cuepoints = newCuepoints;
-}
-
-// Log final state with clear indication of save status
-if (hadError) {
-  logDiagnostic(track, "FINAL CUEPOINT STATE (ORIGINAL - NO CHANGES SAVED)");
-  
-  _helpers.Log("");
-  _helpers.Log("⚠️  --- PROPOSED CHANGES (NOT APPLIED TO TRACK) ---");
-  if (changes.length > 0) {
-    _helpers.Log("The following changes were calculated but DISCARDED due to errors:");
-    for (var i = 0; i < changes.length; i++) {
-      _helpers.Log("  ✗ " + changes[i]);
-    }
-  } else {
-    _helpers.Log("No changes were calculated.");
-  }
-  _helpers.Log("");
-  _helpers.Log("🔴 TRACK NOT MODIFIED: Original cuepoints preserved.");
-} else {
-  logDiagnostic(track, "FINAL CUEPOINT STATE (SAVED SUCCESSFULLY)");
-  
-  _helpers.Log("--- CHANGES SUMMARY (APPLIED & SAVED) ---");
-  if (changes.length > 0) {
-    for (var i = 0; i < changes.length; i++) {
-      _helpers.Log("  ✓ " + changes[i]);
-    }
-  } else {
-    _helpers.Log("No changes made.");
-  }
-  _helpers.Log("");
-  _helpers.Log("✅ TRACK MODIFIED: Changes successfully saved.");
-}
+        // ✅ DO NOT SAVE YET - Phase 6 must evaluate template first
+        // track.cuepoints assignment moved to end of Phase 6
+        _helpers.Log("Phase 5 complete: Cuepoints sorted, proceeding to evaluation")
+      }
 
   
   // ============================================================================
@@ -2702,18 +2676,46 @@ if (hadError) {
         _helpers.Log("✗ Template Status: ERROR (below " + (templatePartialThreshold * 100) + "% threshold)")
         setTrackCustomTag(track, "error")
       }
+      
+      // ✅ COMMIT: Both cuepoints AND tags
+      track.cuepoints = newCuepoints
+      
+      logDiagnostic(track, "FINAL CUEPOINT STATE (SAVED SUCCESSFULLY)")
+      _helpers.Log("--- CHANGES SUMMARY (APPLIED & SAVED) ---")
+      
+      if (changes.length > 0) {
+        for (var i = 0; i < changes.length; i++) {
+          _helpers.Log("  ✓ " + changes[i])
+        }
+      } else {
+        _helpers.Log("No changes made.")
+      }
+      
+      _helpers.Log("")
+      _helpers.Log("✅ TRACK MODIFIED: Changes successfully saved.")
+      tracksUpdated++
+    }
+    } else {
+      // hadError === true: Preserve original cuepoints
+      logDiagnostic(track, "FINAL CUEPOINT STATE (ORIGINAL - NO CHANGES SAVED)")
+      _helpers.Log("")
+      _helpers.Log("--- PROPOSED CHANGES (NOT APPLIED TO TRACK) ---")
+      
+      if (changes.length > 0) {
+        _helpers.Log("The following changes were calculated but DISCARDED due to errors:")
+        for (var i = 0; i < changes.length; i++) {
+          _helpers.Log("  ✗ " + changes[i])
+        }
+      } else {
+        _helpers.Log("No changes were calculated.")
+      }
+      
+      _helpers.Log("")
+      _helpers.Log("❌ TRACK NOT MODIFIED: Original cuepoints preserved.")
+      tracksSkipped++
     }
   }
-
-  
-    if (!hadError) {
-      tracksUpdated++;
-    }
-  }
-
 }
-
-
 
 _helpers.Log(headerSep);
 _helpers.Log("### SET REKORDBOX CUEPOINT TEMPLATE " + PLUGIN_VERSION +  " - COMPLETE");
