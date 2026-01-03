@@ -40,7 +40,7 @@
  * ============================================================================
  */
 // Version of plugin to ensure running latest for diagnostic purposes in the logfile.
-const PLUGIN_VERSION = "v2.3.2";
+const PLUGIN_VERSION = "v2.5.0";
 
 const typeMap = {"1": "Normal cue", "2": "Fade-in", "3": "Fade-out", "4": "Load marker", "5": "Loop"};
 
@@ -64,7 +64,7 @@ var customTagCategory;
 var customTagComplete;
 var customTagPartial;
 var customTagError;
-var customTagAnalysisRequired
+var customTagAnalysisRequired;
 var genericLoopColor;
 var timingToleranceMs;
 var minus32Enabled;
@@ -95,6 +95,7 @@ function loadUserConfig() {
   customTagCategory = _settings["Custom Tag Category"] || "Lexicon";
   customTagComplete = _settings["Complete Template Tag"] || "LXC Cue Complete";
   customTagPartial = _settings["Partial Template Tag"] || "LXC Cue Partial";
+  customTagError = _settings["Error Template Tag"] || "LXC Cue Error";
   customTagAnalysisRequired = _settings["Analysis Required Tag"] || "LXC Djay Analysis Required";
   genericLoopColor = _settings["Loop Default Color"] || "orange";
   timingToleranceMs = parseInt(_settings["Timing Tolerance (ms)"]) || 2;
@@ -1443,86 +1444,29 @@ function findCustomTag(tagLabel, categoryLabel) {
  */
 function setTrackCustomTag(track, tagType) {
   if (!_vars.customTagCategories || !_vars.customTags) {
-    _helpers.Log("WARNING: Custom tags not available. Skipping tag assignment.");
     return;
   }
-  
+
   if (!track.tags) track.tags = [];
-  
+
   var categoryName = customTagCategory;
-  var lexiconCategory = null;
-  for (var i = 0; i < _vars.customTagCategories.length; i++) {
-    if (_vars.customTagCategories[i].label === categoryName) {
-      lexiconCategory = _vars.customTagCategories[i];
-      i = _vars.customTagCategories.length;
-    }
-  }
-  
-  if (!lexiconCategory) {
-    _helpers.Log("ERROR: Could not find custom tag category '" + categoryName + "'");
-    return;
-  }
-  
-  // Get all status tag labels from CONFIG that will be cleared on execution.
-  // This includes clearing the Djay Pro Analysis Required tag, as the assumption is analysis will already have been done by the time this script is run.
-  var statusTagLabels = [
-    customTagComplete,
-    customTagPartial,
-    customTagError,
-    customTagAnalysisRequired 
-  ];
-  
-  var tagsToRemove = []
-for (var i = 0; i < _vars.customTags.length; i++) {
-  var tag = _vars.customTags[i]
+  var tagLabel = "";
 
-  if (tag && tag.categoryId === lexiconCategory.id) {
-    var matchesStatus = false
-
-    for (var j = 0; j < statusTagLabels.length; j++) {
-      if (tag.label === statusTagLabels[j]) {
-        matchesStatus = true
-      }
-    }
-
-    if (matchesStatus) {
-      tagsToRemove.push(tag.id)
-    }
+  if (tagType === "complete") {
+    tagLabel = customTagComplete;
+  } else if (tagType === "partial") {
+    tagLabel = customTagPartial;
+  } else if (tagType === "error") {
+    tagLabel = customTagError;
   }
-}
 
-  
-  var filteredTags = [];
-  for (var i = 0; i < track.tags.length; i++) {
-    var shouldKeep = true;
-    for (var j = 0; j < tagsToRemove.length; j++) {
-      if (track.tags[i] === tagsToRemove[j]) {
-        shouldKeep = false;
-      }
-    }
-    if (shouldKeep) {
-      filteredTags.push(track.tags[i]);
-    }
-  }
-  
-  track.tags = filteredTags;
-  
-  // Get the appropriate tag label based on type
-  var tagLabel = ""
-if (tagType === "complete") {
-  tagLabel = customTagComplete
-} else if (tagType === "partial") {
-  tagLabel = customTagPartial
-} else if (tagType === "error") {
-  tagLabel = customTagError
-}
-  
   var targetTag = findCustomTag(tagLabel, categoryName);
   if (targetTag) {
     track.tags.push(targetTag.id);
-    _helpers.Log("Set custom tag: " + tagLabel);
+    _helpers.Log("Added custom tag: " + tagLabel);
   }
 }
+
 
 
 
@@ -1797,6 +1741,58 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
   
   // Log full track diagnostic data BEFORE processing
   logFullTrackDiagnostic(track);
+  
+  // ============================================================================
+  // STRIP STATUS TAGS - CREATE NEW ARRAY
+  // ============================================================================
+  if (!track.tags) track.tags = [];
+
+  var categoryName = customTagCategory;
+  var lexiconCategory = null;
+  for (var i = 0; i < _vars.customTagCategories.length; i++) {
+    if (_vars.customTagCategories[i].label === categoryName) {
+      lexiconCategory = _vars.customTagCategories[i];
+      i = _vars.customTagCategories.length;
+    }
+  }
+
+  if (lexiconCategory) {
+    var statusTagLabels = [customTagComplete, customTagPartial, customTagError, customTagAnalysisRequired];
+    var tagsToRemove = [];
+
+    for (var i = 0; i < _vars.customTags.length; i++) {
+      var tag = _vars.customTags[i];
+      if (tag && tag.categoryId === lexiconCategory.id) {
+        var matchesStatus = false;
+        for (var j = 0; j < statusTagLabels.length; j++) {
+          if (tag.label === statusTagLabels[j]) {
+            matchesStatus = true;
+          }
+        }
+        if (matchesStatus) {
+          tagsToRemove.push(tag.id);
+        }
+      }
+    }
+
+    // Build NEW array without status tags
+    var newTags = [];
+    for (var i = 0; i < track.tags.length; i++) {
+      var shouldKeep = true;
+      for (var j = 0; j < tagsToRemove.length; j++) {
+        if (track.tags[i] === tagsToRemove[j]) {
+          shouldKeep = false;
+        }
+      }
+      if (shouldKeep) {
+        newTags.push(track.tags[i]);
+      }
+    }
+
+    track.tags = newTags;
+    _helpers.Log("Stripped " + tagsToRemove.length + " status tag type(s)");
+  }
+
   
   // CRITICAL FIX: Deep copy cuepoints to prevent destructive changes on Phase 5 abort
   // All phases work on this copy, only committed at end if successful
