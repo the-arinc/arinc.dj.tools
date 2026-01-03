@@ -27,8 +27,7 @@
  *   - Rekordbox-compatible color mapping and normalization
  *   - User-configurable color assignments
  *   - User-definable reserved positions
- *   - Configurable blank drop detection
- *   - Configurable template completeness thresholds
+  *   - Configurable template completeness thresholds
  *   - Configurable custom tag labels
  *   - Full track diagnostic logging for debugging
  *   - Manages hot (0-7) vs memory (8+) cue positioning
@@ -41,7 +40,7 @@
  * ============================================================================
  */
 // Version of plugin to ensure running latest for diagnostic purposes in the logfile.
-const PLUGIN_VERSION = "v2.2.5";
+const PLUGIN_VERSION = "v2.3.0";
 
 const typeMap = {"1": "Normal cue", "2": "Fade-in", "3": "Fade-out", "4": "Load marker", "5": "Loop"};
 
@@ -70,8 +69,6 @@ var timingToleranceMs;
 var minus32Enabled;
 var minus32Prefix;
 var minus32IsMemory;
-var blankDropDetectionEnabled;
-var blankDropColorPattern;
 var cueTypes;
 var mixMarkers;
 
@@ -103,8 +100,6 @@ function loadUserConfig() {
   minus32Enabled = _settings["Enable Minus 32 Cues"] === "true";
   minus32Prefix = _settings["Minus 32 Prefix"] || "-32";
   minus32IsMemory = _settings["Minus 32 Cues Are Memory"] === "true";
-  blankDropDetectionEnabled = _settings["Enable Blank Drop Detection"] === "true";
-  blankDropColorPattern = (_settings["Blank Drop Color Pattern"] || "violet, purple, violet_light, green, lime").split(",").map(function(s) { return s.trim() });
 
   cueTypes = {
     DROP1: {
@@ -1022,39 +1017,6 @@ function timesMatch(t1, t2) {
 
 
 // ============================================================================
-// BLANK DROP DETECTION HELPER
-// ============================================================================
-
-
-
-/**
- * Check if color matches any in the provided color list
- * @param {string} color - Color to check
- * @param {Array} colorList - Array of valid colors
- * @returns {boolean} True if color matches
- */
-function colorMatchesAny(color, colorList) {
-  if (!color || !colorList) { return false }
-
-  var normalizedColor = normalize(color).replace(/_/g, " ")
-  normalizedColor = normalize(normalizedColor)
-
-  for (var i = 0; i < colorList.length; i++) {
-    var candidate = normalize(colorList[i]).replace(/_/g, " ")
-    candidate = normalize(candidate)
-
-    if (normalizedColor === candidate) {
-      return true
-    }
-  }
-
-  return false
-}
-
-
-
-
-// ============================================================================
 // VISUALIZATION HELPERS
 // ============================================================================
 
@@ -1794,8 +1756,8 @@ function evaluateTrackCompleteness(cues) {
 // MAIN PROCESSING LOOP (FIX #6: Phase Dependencies Documented)
 // ============================================================================
 
-
-_helpers.Log("\n\n\n");  // prints three blank lines to the log file for readability to help indicate where processing starts
+// Print three blank lines to the log file for readability to help indicate where processing starts
+_helpers.Log("\n\n\n");  
 var headerSep = "################################################################################";
 _helpers.Log(headerSep);
 _helpers.Log("### SET REKORDBOX CUEPOINT TEMPLATE " + PLUGIN_VERSION +  " - START");
@@ -1965,99 +1927,13 @@ for (var trackIndex = 0; trackIndex < _vars.tracksSelected.length; trackIndex++)
     }
   }
   
-  // ============================================================================
-  // PHASE 2: BLANK DROP DETECTION
-  // ============================================================================
-  // --- PHASE 2: BLANK DROP DETECTION ---
-_helpers.Log("--- PHASE 2: BLANK DROP DETECTION ---")
-var blankDropProcessed = false
+// ============================================================================
+// PHASE 2: RESERVED FOR FUTURE USE
+// ============================================================================
 
-if (blankDropDetectionEnabled && cues.length >= 4 && !blankDropProcessed) {
-  var hasFirst4 = cues[0] && cues[1] && cues[2] && cues[3]
+// --- PHASE 2: RESERVED FOR FUTURE USE ---
+_helpers.Log("--- PHASE 2: SKIPPED (functionality moved to set.convertblankdropcues.js) ---");
 
-  if (!hasFirst4) {
-    _helpers.Log("Skipping blank drop detection - incomplete cue data in first 4 positions")
-  } else {
-    var name0 = cues[0].name || ""
-    var name1 = cues[1].name || ""
-    var name2 = cues[2].name || ""
-    var name3 = cues[3].name || ""
-
-    var allBlank = (name0 === "" && name1 === "" && name2 === "" && name3 === "")
-    var allCueN = (name0 === "Cue 1" && name1 === "Cue 2" && name2 === "Cue 3" && name3 === "Cue 4")
-
-    if (!(allBlank || allCueN)) {
-      _helpers.Log("No blank-drop placeholders in first four cues - skipping PHASE 2 for this track")
-    } else {
-      var c0 = cues[0].color || ""
-      var c1 = cues[1].color || ""
-      var c2 = cues[2].color || ""
-      var c3 = cues[3].color || ""
-
-      var pattern = blankDropColorPattern || []
-      var patternMatch = false
-
-      if (pattern.length >= 4) {
-        patternMatch =
-          colorMatchesAny(c0, pattern[0]) &&
-          colorMatchesAny(c1, pattern[1]) &&
-          colorMatchesAny(c2, pattern[2]) &&
-          colorMatchesAny(c3, pattern[3])
-      }
-
-      if (c0 && c1 && c2 && c3 && patternMatch) {
-        _helpers.Log("Blank drop pattern detected.")
-
-        var d1Config = getCueTypeConfig("DROP1")
-        var d2Config = getCueTypeConfig("DROP2")
-        var d1m32 = getMinus32Config("DROP1")
-        var d2m32 = getMinus32Config("DROP2")
-
-        if (d1m32) {
-          cues[0].name = d1m32.name
-          var map0 = normalizeToCompatibleColor(d1m32.color, d1m32.isMemory)
-          cues[0].color = map0.compatibleColor
-          if (d1m32.isMemory) { setMemoryCue(cues[0]) } else { clearMemoryCue(cues[0]) }
-          changes.push("Cue[0] " + cues[0].name + " converted (" + cues[0].color + ", " + (d1m32.isMemory ? "memory" : "hot") + ")")
-        }
-
-        if (d1Config) {
-          cues[1].name = d1Config.name
-          var map1 = normalizeToCompatibleColor(d1Config.color, d1Config.isMemory)
-          cues[1].color = map1.compatibleColor
-          if (d1Config.isMemory) { setMemoryCue(cues[1]) } else { clearMemoryCue(cues[1]) }
-          changes.push("Cue[1] " + cues[1].name + " converted (" + cues[1].color + ", " + (d1Config.isMemory ? "memory" : "hot") + ")")
-        }
-
-        if (d2m32) {
-          cues[2].name = d2m32.name
-          var map2 = normalizeToCompatibleColor(d2m32.color, d2m32.isMemory)
-          cues[2].color = map2.compatibleColor
-          if (d2m32.isMemory) { setMemoryCue(cues[2]) } else { clearMemoryCue(cues[2]) }
-          changes.push("Cue[2] " + cues[2].name + " converted (" + cues[2].color + ", " + (d2m32.isMemory ? "memory" : "hot") + ")")
-        }
-
-        if (d2Config) {
-          cues[3].name = d2Config.name
-          var map3 = normalizeToCompatibleColor(d2Config.color, d2Config.isMemory)
-          cues[3].color = map3.compatibleColor
-          if (d2Config.isMemory) { setMemoryCue(cues[3]) } else { clearMemoryCue(cues[3]) }
-          changes.push("Cue[3] " + cues[3].name + " converted (" + cues[3].color + ", " + (d2Config.isMemory ? "memory" : "hot") + ")")
-        }
-
-        blankDropProcessed = true
-      } else {
-        _helpers.Log("Colors don't match configured pattern - skipping PHASE 2 conversion")
-      }
-    }
-  }
-} else {
-  if (!blankDropDetectionEnabled) {
-    _helpers.Log("Blank drop detection disabled in CONFIG.")
-  }
-}
-
-  
 // ============================================================================
 // PHASE 3: NAME/COLOR NORMALIZATION
 // ============================================================================
