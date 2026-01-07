@@ -40,7 +40,7 @@
  * ============================================================================
  */
 // Version of plugin to ensure running latest for diagnostic purposes in the logfile.
-const PLUGIN_VERSION = "v2.5.0";
+const PLUGIN_VERSION = "v2.5.1";
 
 const typeMap = {"1": "Normal cue", "2": "Fade-in", "3": "Fade-out", "4": "Load marker", "5": "Loop"};
 
@@ -2609,16 +2609,8 @@ if (missingCues.length > 0) {
     _helpers.Log("--- PHASE 6: TEMPLATE EVALUATION ---")
 
     // Removed try-catch to expose actual error from evaluateTrackCompleteness
-    var evaluation = evaluateTrackCompleteness(track.cuepoints || [])
+    var evaluation = evaluateTrackCompleteness(newCuepoints|| [])
 
-    // var evaluation = null
-    // try {
-    //   evaluation = evaluateTrackCompleteness(track.cuepoints || [])
-    // } catch (ex) {
-    //   _helpers.Log("✗ Template evaluation crashed")
-    //   setTrackCustomTag(track, "error")
-    //   hadError = true
-    // }
 
     // Hard guard: if evaluation fails for any reason, do not crash the whole run
     if (!evaluation) {
